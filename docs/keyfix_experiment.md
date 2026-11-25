@@ -294,6 +294,20 @@ What it says
   quantized prompt itself (4-bit min-max keys, 4-bit values), not the
   generated tokens. Pricing it would take a higher prompt precision cell
   (`--prefix-bits 6` on pm, optional).
+- Collapse anatomy (transcripts in the scores CSVs). The two fp16 failures
+  are scoring artifacts, not generation failures: 131 carries a noisy tail
+  that Whisper hallucinates text on (same 6.0 s under every config), 273 is
+  read correctly by every config ("You have come, Andela ...") and still
+  scores CER 0.78, so its reference text is wrong. Both are excluded from
+  the listening draw and reported as the floor. The 15 runaways across pm4
+  and g32pp are end-of-sentence stutter loops: in 13 of 15 the model speaks
+  67-100 % of the words correctly and then fails to stop, repeating the
+  last word or syllable ("he, he, he", "fish, fish", "count, count") until
+  the generation cap at 29-56 s. Only 748 (both 2-bit-value configs) and
+  638 derail from the start. So the 2-bit-value failure is a stop decision
+  that goes wrong after a correct sentence, not a loss of intelligibility,
+  which also means a repetition or duration stop rule would catch nearly
+  all of it at inference time.
 - fp16 WER is narrow on 4-9 s sentences: 168 of 195 at or under 0.05, 24 in
   0.05-0.15, 3 above (two of them the fp16 failures). The listening draw's
   strata have to follow this spread rather than the VALL-E bands.
