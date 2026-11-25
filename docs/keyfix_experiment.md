@@ -248,6 +248,41 @@ rows stay). Download only the three scores CSVs and the three
 `logs/qwen_keyfix_<cell>_score.log` files (all under 1 MB); the wavs stay on
 the box until the listening set is built there.
 
+## Results, MOS objective run, 195 sentences, 39 speakers (2026-11-24)
+
+Audio only, seed 0, `docs/qwen_mos_idx_list.txt`. Collapse = CER > 0.5.
+"Runaway" = collapsed with duration over 3x fp16's. Scores in
+`results/mos/` on the laptop (`results/qwen_keyfix_<cell>_scores.csv` on the box).
+
+| cell | config | CER | WER | collapse | runaways | spk_sim |
+|---|---|---|---|---|---|---|
+| pm4 | fp16 | 0.013 | 0.023 | 2 / 195 | 0 | |
+| pm4 | K3V3@0 | 0.010 | 0.021 | 1 / 195 | 0 | 0.974 |
+| pm4 | K2V2@0 | 0.050 | 0.069 | 7 / 195 | 5 | 0.968 |
+| pm4 | K3V2@0 | 0.078 | 0.101 | 9 / 195 | 8 | 0.969 |
+| g32pp | K2V2@0 | 0.014 | 0.029 | 2 / 195 | 1 | 0.991 |
+| g32pre | K2V2@0 | 0.928 | 1.107 | 195 / 195 | | 0.785 |
+
+What it says
+
+- fp16 is not a zero floor on this set: sentences 131 and 273 score CER 0.7
+  to 0.8 at normal duration under fp16 in every cell (273 also under g32pp
+  at both configs). They are transcript or reference mismatches, not
+  generation failures, and must be excluded from the listening draw and
+  reported as the floor. Net of them, pm4 K3V3 has 0 runaways in 195, the
+  same as fp16, and g32pp K2V2 has 1.
+- Value bits are the lever once the prompt is fixed. pm4 at 2-bit values
+  runs away in 5 (K2V2) and 8 (K3V2) sentences; at 3-bit values in none.
+  The two 2-bit-value sets overlap in only 2 sentences, so the runaways are
+  sporadic sampling events at a rate of 3-4 %, not a fixed hard subset, and
+  the K2V2 / K3V2 difference is within binomial noise. Key bits 2 versus 3
+  no longer matter for collapse at 2-bit values.
+- Speaker similarity: pm4 0.968-0.974 against g32pp 0.991, the same 0.02 gap
+  as on the 50 sentences, consistent with prompt values at 2-3 bits.
+- fp16 WER is narrow on 4-9 s sentences: 168 of 195 at or under 0.05, 24 in
+  0.05-0.15, 3 above (two of them the fp16 failures). The listening draw's
+  strata have to follow this spread rather than the VALL-E bands.
+
 ## Results, seed 0, 50 sentences (2026-11-10)
 
 Paired: same sentences and seed in all four cells, plain cell re-run under the
