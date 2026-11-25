@@ -257,11 +257,18 @@ Audio only, seed 0, `docs/qwen_mos_idx_list.txt`. Collapse = CER > 0.5.
 | cell | config | CER | WER | collapse | runaways | spk_sim |
 |---|---|---|---|---|---|---|
 | pm4 | fp16 | 0.013 | 0.023 | 2 / 195 | 0 | |
+| pm4 | K4V4@0 | 0.008 | 0.016 | 1 / 195 | 0 | 0.977 |
+| pm4 | K3V4@0 | 0.010 | 0.022 | 1 / 195 | 0 | 0.977 |
 | pm4 | K3V3@0 | 0.010 | 0.021 | 1 / 195 | 0 | 0.974 |
+| pm4 | K2V3@0 | 0.017 | 0.034 | 2 / 195 | 1 | 0.974 |
 | pm4 | K2V2@0 | 0.050 | 0.069 | 7 / 195 | 5 | 0.968 |
 | pm4 | K3V2@0 | 0.078 | 0.101 | 9 / 195 | 8 | 0.969 |
 | g32pp | K2V2@0 | 0.014 | 0.029 | 2 / 195 | 1 | 0.991 |
-| g32pre | K2V2@0 | 0.928 | 1.107 | 195 / 195 | | 0.785 |
+| g32pre | K2V2@0 | 0.928 | 1.107 | 195 / 195 | 192 | 0.785 |
+
+The single non-runaway collapse in K3V3, K3V4, K4V4 and K2V3 is sentence
+273, which fails under fp16 too (below). K2V3, K3V4 and K4V4 were added on
+2026-11-25 (`CFGS="fp16,K2V3@0,K3V4@0,K4V4@0"`, same cell and list).
 
 What it says
 
@@ -272,13 +279,21 @@ What it says
   reported as the floor. Net of them, pm4 K3V3 has 0 runaways in 195, the
   same as fp16, and g32pp K2V2 has 1.
 - Value bits are the lever once the prompt is fixed. pm4 at 2-bit values
-  runs away in 5 (K2V2) and 8 (K3V2) sentences; at 3-bit values in none.
-  The two 2-bit-value sets overlap in only 2 sentences, so the runaways are
-  sporadic sampling events at a rate of 3-4 %, not a fixed hard subset, and
-  the K2V2 / K3V2 difference is within binomial noise. Key bits 2 versus 3
-  no longer matter for collapse at 2-bit values.
-- Speaker similarity: pm4 0.968-0.974 against g32pp 0.991, the same 0.02 gap
-  as on the 50 sentences, consistent with prompt values at 2-3 bits.
+  runs away in 5 (K2V2) and 8 (K3V2) sentences; at 3-bit values in 1 (K2V3)
+  and 0 (K3V3); at 4-bit values in 0. The two 2-bit-value sets overlap in
+  only 2 sentences, so the runaways are sporadic sampling events at a rate
+  of 3-4 %, not a fixed hard subset, and the K2V2 / K3V2 difference is
+  within binomial noise. Key bits 2 versus 3 no longer matter for collapse.
+- Operating points: K2V3 + pm4 (about 3.3 key / 3 value bits pooled) matches
+  g32pp K2V2 (5.44 / 4.63) on collapse, 1 runaway each; K3V3 + pm4 (4.11 /
+  3) matches fp16. K4V4 + pm4 is at the same budget as g32pp K2V2 and is the
+  ceiling (CER 0.008).
+- Speaker similarity rises with value bits only slightly (0.968 at V2, 0.974
+  at V3, 0.977 at V4) and stays 0.014 below g32pp at every config, including
+  K4V4 where the prompt values are 4 bit. So the remaining gap is the
+  quantized prompt itself (4-bit min-max keys, 4-bit values), not the
+  generated tokens. Pricing it would take a higher prompt precision cell
+  (`--prefix-bits 6` on pm, optional).
 - fp16 WER is narrow on 4-9 s sentences: 168 of 195 at or under 0.05, 24 in
   0.05-0.15, 3 above (two of them the fp16 failures). The listening draw's
   strata have to follow this spread rather than the VALL-E bands.
