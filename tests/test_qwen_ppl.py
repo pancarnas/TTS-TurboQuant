@@ -6,6 +6,7 @@ model refactor the script relies on.
 from __future__ import annotations
 
 import importlib.util
+import math
 import os
 
 import pytest
@@ -110,6 +111,16 @@ def test_score_rows_reference_and_identical_config():
     same = m.score_rows(ref, ref.clone(), targets, eos_id=2)
     assert same[1] == fp16[1] and same[3:8] == [0.0, 0.0, 0.0, 1.0, ""]
     assert same[9:] == fp16[9:]
+
+
+def test_mask_control_ids_keeps_only_eos_among_control_tokens():
+    m = _load("ppl_metrics")
+    logits = torch.zeros(2, 6)
+    out = m.mask_control_ids(logits, vocab_size=6, eos_id=4, n_control=3)
+    logp = torch.log_softmax(out, -1)
+    assert torch.isinf(logp[:, 3]).all() and torch.isinf(logp[:, 5]).all()
+    assert torch.isfinite(logp[:, :3]).all() and torch.isfinite(logp[:, 4]).all()
+    assert torch.allclose(logp[0, :3], torch.full((3,), -math.log(4)))
 
 
 def test_done_keys_reads_group_idx_config(tmp_path):

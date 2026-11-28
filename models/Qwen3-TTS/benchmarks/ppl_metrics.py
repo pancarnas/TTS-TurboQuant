@@ -72,6 +72,19 @@ def margin_stats(logits: torch.Tensor) -> tuple[float, float]:
     return float(margin.mean()), float(margin.quantile(0.10))
 
 
+def mask_control_ids(
+    logits: torch.Tensor, vocab_size: int, eos_id: int, n_control: int = 1024
+) -> torch.Tensor:
+    """Remove the codec control ids (last ``n_control`` of the vocab: pad, bos,
+    think, language) from the distribution, keeping only eos among them, the
+    way generate() suppresses them. logits (T, V) -> masked copy."""
+    out = logits.clone()
+    keep_eos = out[:, eos_id].clone()
+    out[:, vocab_size - n_control :] = float("-inf")
+    out[:, eos_id] = keep_eos
+    return out
+
+
 def eos_logp(row: torch.Tensor, eos_id: int) -> float:
     """log p(stop) from the logits of the step after the last true frame."""
     return float(F.log_softmax(row.float(), -1)[eos_id])

@@ -6,7 +6,10 @@ with the 12 Hz speech tokenizer, build the same voice-clone prompt the audio
 runs used, prefill the talker, then feed the true frames one step at a time
 (all codebook embeddings summed plus the trailing text hidden, exactly as the
 decode step does) and score codebook 0 — once at fp16, once per config. No
-sampling, no code predictor, so runs pair exactly across configs.
+sampling, no code predictor, so runs pair exactly across configs. The codec
+control ids generate() suppresses (pad, bos, think, language) are masked out
+of every scored distribution; only eos stays. Recordings longer than
+--max-forced-tokens are skipped, never truncated, so the stop row is real.
 
 Per (sentence, config) row (--out): the VALL-E columns (nll, ppl, delta_nll,
 kl_mean, kl_p95, top1_agree, first_flip, fp16 margins) plus eos_logp, the
@@ -48,6 +51,7 @@ from ppl_metrics import (
     PPL_COLUMNS,
     done_keys,
     frame_embeds,
+    mask_control_ids,
     score_rows,
     step_input,
 )
@@ -65,11 +69,11 @@ def quant_specs(specs: list[tuple]) -> list[tuple[int, int, int]]:
     return out
 
 
-def gt_frames(wrapper: Qwen3TTSModel, gt_path: str, max_tokens: int) -> torch.Tensor:
+def gt_frames(wrapper: Qwen3TTSModel, gt_path: str) -> torch.Tensor:
     """All-codebook 12 Hz tokens of the ground-truth recording, (T, G) long."""
     wav, sr = wrapper._normalize_audio_inputs([gt_path])[0]
     codes = wrapper.model.speech_tokenizer.encode(wav, sr=sr).audio_codes[0]
-    return codes[:max_tokens].long().to(wrapper.model.talker.device)
+    return codes.long().to(wrapper.model.talker.device)
 
 
 def build_prompt(
@@ -110,7 +114,10 @@ def teacher_forced_logits(
         x = step_input(frames, trailing, tts_pad, t)
         out = talker.model(inputs_embeds=x, past_key_values=cache, use_cache=True)
         rows.append(talker.codec_head(out.last_hidden_state[:, -1]))
-    return torch.cat(rows).float().cpu()
+    tcfg = core.config.talker_config
+    return mask_control_ids(
+        torch.cat(rows).float().cpu(), tcfg.vocab_size, tcfg.codec_eos_token_id
+    )
 
 
 def cell_config(args: Any) -> dict:
@@ -135,10 +142,11 @@ def sentence_rows(
 ) -> list[list]:
     """fp16 row (if needed) plus one row per config in ``todo`` for one sentence."""
     core = wrapper.model
-    frames = gt_frames(wrapper, item.ground_truth_audio, max_frames)
-    if frames.shape[0] < MIN_FRAMES:
+    frames = gt_frames(wrapper, item.ground_truth_audio)
+    if not MIN_FRAMES <= frames.shape[0] <= max_frames:
+        # never truncate: the stop row (eos_logp) must follow the real last frame
         print(
-            f"  ground truth too short after tokenize ({frames.shape[0]} frames); skipped"
+            f"  ground truth {frames.shape[0]} frames, outside {MIN_FRAMES}..{max_frames}; skipped"
         )
         return []
     prefill, _, trailing, tts_pad = build_prompt(
@@ -251,7 +259,7 @@ def parse_args() -> argparse.Namespace:
         "--max-forced-tokens",
         type=int,
         default=240,
-        help="cap on true frames (240 = 20 s at 12 Hz)",
+        help="skip recordings longer than this many frames (240 = 20 s at 12 Hz); never truncated",
     )
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--dtype", default="bfloat16")
