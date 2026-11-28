@@ -39,6 +39,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 source .venv/bin/activate 2>/dev/null || true
 source scripts/gpu/_ensure_env.sh   # pins $PY, self-heals a stripped venv
+source scripts/gpu/_cells.sh        # cell_flags <cell>
 mkdir -p results logs
 unset HF_HUB_OFFLINE 2>/dev/null || true
 
@@ -52,22 +53,6 @@ NODIV="${NODIV:-0}"          # 1 = audio only, no fp16 divergence pass
 EXTRA=""
 [ -n "$IDXFILE" ] && EXTRA="$EXTRA --idx-file $IDXFILE"
 [ "$NODIV" = "1" ] && EXTRA="$EXTRA --no-divergence"
-
-cell_flags() {
-  case "$1" in
-    plain)  echo "" ;;
-    g32)    echo "--key-group 32" ;;
-    pre)    echo "--pre-rope-keys" ;;
-    g32pre) echo "--key-group 32 --pre-rope-keys" ;;
-    pp)     echo "--protect-prefix -1" ;;
-    g32pp)  echo "--key-group 32 --protect-prefix -1" ;;
-    pk2)    echo "--key-group 32 --pre-rope-keys --protect-prefix -1 --prefix-codebook kmeans --prefix-bits 2" ;;
-    pk3)    echo "--key-group 32 --pre-rope-keys --protect-prefix -1 --prefix-codebook kmeans --prefix-bits 3" ;;
-    pm3)    echo "--key-group 32 --pre-rope-keys --protect-prefix -1 --prefix-codebook minmax --prefix-bits 3" ;;
-    pm4)    echo "--key-group 32 --pre-rope-keys --protect-prefix -1 --prefix-codebook minmax --prefix-bits 4" ;;
-    *) echo "unknown cell '$1' (plain|g32|pre|g32pre|pp|g32pp|pk2|pk3|pm3|pm4)" >&2; exit 2 ;;
-  esac
-}
 
 for CELL in $CELLS; do
   FLAGS="$(cell_flags "$CELL")"

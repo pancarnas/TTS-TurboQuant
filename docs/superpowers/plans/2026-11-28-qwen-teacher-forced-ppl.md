@@ -95,11 +95,11 @@ def test_generate_delegates_prompt_building():
 ### Task 4: run script and run book
 
 **Files:**
-- Create: `scripts/gpu/_cells.sh`, `scripts/gpu/15_qwen_ppl.sh`
+- Create: `scripts/gpu/_cells.sh`, `scripts/gpu/16_qwen_ppl.sh`
 - Modify: `scripts/gpu/14_qwen_keyfix.sh` (source `_cells.sh`), `docs/keyfix_experiment.md`, `docs/keyfix_reproduce.md`
 
 - [ ] **Step 1: Move `cell_flags` to `_cells.sh`; `bash -n` both scripts**
-- [ ] **Step 2: Write `15_qwen_ppl.sh`** (CELLS default `pm4 g32pre g32pp`, nine configs, IDXFILE default the 195 list, `--resume`, log per cell)
+- [ ] **Step 2: Write `16_qwen_ppl.sh`** (CELLS default `pm4 g32pre g32pp`, nine configs, IDXFILE default the 195 list, `--resume`, log per cell)
 - [ ] **Step 3: Run book section with the box command and the summary read**
 - [ ] **Step 4: Full suite** `./.venv/bin/pytest tests/ -q`
 - [ ] **Step 5: Commit** `Add the Qwen teacher-forced PPL run script and run book entry`

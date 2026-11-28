@@ -63,10 +63,10 @@ cell columns the recorder writes (`protected_layers`, `key_group`,
 - `models/Qwen3-TTS/benchmarks/qwen_ppl.py`: the script, same CLI shape as
   the recorder (`--configs`, `--idx-file`, cell flags, `--resume`), output
   `results/qwen_ppl_<cell>.csv`, prints the per-config mean table at the end.
-- `scripts/gpu/15_qwen_ppl.sh`: loops `CELLS` over the cell flag table,
+- `scripts/gpu/16_qwen_ppl.sh`: loops `CELLS` over the cell flag table,
   nine configs K4V4..K2V2 at protected_layers 0, `IDXFILE` default
   `docs/qwen_mos_idx_list.txt`. The cell table moves to
-  `scripts/gpu/_cells.sh` so 14 and 15 share it.
+  `scripts/gpu/_cells.sh` so 14 and 16 share it.
 - Run book section in `docs/keyfix_experiment.md`.
 
 ## Left to the builder

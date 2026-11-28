@@ -248,6 +248,50 @@ rows stay). Download only the three scores CSVs and the three
 `logs/qwen_keyfix_<cell>_score.log` files (all under 1 MB); the wavs stay on
 the box until the listening set is built there.
 
+## Teacher-forced PPL (195 sentences, pm4 / g32pre / g32pp)
+
+Qwen counterpart of the VALL-E table (`scripts/gpu/12_vallex_ppl.sh`), design
+`docs/superpowers/specs/2026-11-28-qwen-teacher-forced-ppl-design.md`. The
+ground-truth recording is encoded with the 12 Hz tokenizer, the talker is
+prefilled with the same clone prompt the audio runs used, then fed the true
+frames one step at a time through the real cache (prefill then single-token
+updates, so pm4's prompt protection sees the same split as generation).
+Codebook 0 is scored, once at fp16 and once per config. No sampling, so runs
+pair exactly. Columns as VALL-E (`nll`, `ppl`, `delta_nll`, `kl_mean`,
+`kl_p95`, `top1_agree`, `first_flip`, fp16 margins) plus `eos_logp`, the
+log-probability of stop after the last true frame, and the cell columns.
+
+Smoke, 2 sentences, one config (a few minutes):
+
+```
+IDXFILE= MAXPG=2 CELLS=pm4 CFGS=K3V3@0 bash scripts/gpu/16_qwen_ppl.sh
+```
+
+Expected `results/qwen_ppl_pm4.csv` with 4 rows (fp16 and K3V3@0 for 2
+sentences), fp16 `top1_agree` 1.0 and `delta_nll` 0, the K3V3 `kl_mean` small
+and positive, and a per-config mean table at the end of the log. Delete the
+CSV before the full run (the smoke rows are idx 0-1, not in the MOS list, and
+would otherwise stay in the file).
+
+Full run, nine configs, all three cells, about 2 GPU h per cell (estimate):
+
+```
+rm -f results/qwen_ppl_pm4.csv
+nohup bash scripts/gpu/16_qwen_ppl.sh > logs/qwen_ppl_all.log 2>&1 &
+```
+
+Progress: `grep -c '^librispeech_pc#' logs/qwen_ppl_pm4.log` reaches 195.
+Each cell resumes by (group, idx, config). Download only the three
+`results/qwen_ppl_<cell>.csv` files. Read the table with
+
+```
+python -c "import pandas as pd; d=pd.read_csv('results/qwen_ppl_pm4.csv'); print(d.groupby('config')[['ppl','kl_mean','top1_agree','eos_logp']].mean().round(4))"
+```
+
+Absolute PPL is not comparable with the VALL-E numbers (different tokenizer,
+2048 symbols at 12 Hz against 1024 at 75 Hz); read the deltas across configs
+within each model.
+
 ## Results, MOS objective run, 195 sentences, 39 speakers (2026-11-24)
 
 Audio only, seed 0, `docs/qwen_mos_idx_list.txt`. Collapse = CER > 0.5.

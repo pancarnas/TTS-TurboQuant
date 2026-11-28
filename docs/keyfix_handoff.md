@@ -111,11 +111,16 @@ under `models/Qwen3-TTS/benchmarks/outputs/keyfix_<cell>/`.
 2c. Prefix sweep (next GPU job, ~2 h per N): `protect_prefix` 4 / 16 / 32 with
    g32 at K2V2 separates an attention-sink effect (N = 4 enough) from the
    reference-audio keys (only the full prompt works) and finds the cheapest
-   rescue. Needs a `g32ppN` cell in `14_qwen_keyfix.sh` (one line each, copy
-   the `g32pp` case with `--protect-prefix N`); the wav suffix, scorer and
-   summariser already handle fixed N. Also a matched-budget control: plain
+   rescue. Needs a `g32ppN` cell in `scripts/gpu/_cells.sh` (one line each,
+   copy the `g32pp` case with `--protect-prefix N`); the wav suffix, scorer
+   and summariser already handle fixed N. Also a matched-budget control: plain
    K4V2 and K4V4 at rw=0 from the main grid, so the thesis can say what
    ~4-5 effective key bits buy without the mechanism.
+2d. Teacher-forced PPL (code ready 2026-11-28, not yet run):
+   `scripts/gpu/16_qwen_ppl.sh` gives pm4 / g32pre / g32pp the VALL-E table
+   (PPL, top-1, KL per config, plus `eos_logp`) on the 195 MOS sentences.
+   Smoke first, then the full run, about 2 GPU h per cell; see
+   `docs/keyfix_experiment.md`, "Teacher-forced PPL".
 3. Query-aware key rotation (the 2-bit candidate, from OSCAR arXiv:2605.17757
    and NOVA-KV arXiv:2608.04074): calibrate the query second moment per
    (layer, KV head) on ~20 sentences, rotate keys into its eigenbasis instead

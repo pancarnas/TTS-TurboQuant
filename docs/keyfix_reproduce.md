@@ -139,14 +139,28 @@ tar czf mos_scores.tgz results/qwen_keyfix_pm4_scores.csv results/qwen_keyfix_g3
 
 Laptop: `mkdir -p results/mos && tar xzf mos_scores.tgz -C results/mos`.
 
-## 7. Where things live on the laptop (git-ignored)
+## 7. Teacher-forced PPL (195 sentences, pm4 / g32pre / g32pp)
+
+Not yet run. Protocol and expected smoke output in
+`docs/keyfix_experiment.md`, section "Teacher-forced PPL".
+
+```bash
+IDXFILE= MAXPG=2 CELLS=pm4 CFGS=K3V3@0 bash scripts/gpu/16_qwen_ppl.sh   # smoke, then rm -f results/qwen_ppl_pm4.csv
+nohup bash scripts/gpu/16_qwen_ppl.sh > logs/qwen_ppl_all.log 2>&1 &
+```
+
+Outputs `results/qwen_ppl_<cell>.csv` (resume per group, idx, config). Laptop:
+`results/mos/results/`.
+
+## 8. Where things live on the laptop (git-ignored)
 
 - `results/keyfix/`: 50-sentence scores, reduced divergence, `keyfix_analysis.md`, `keyfix_layers.{png,pdf}`, and `wavs/keyfix_pm4/` (sentence 4 under fp16, K2V2, K3V3).
 - `results/mos/`: 195-sentence scores and logs, `collapse_wavs/` (every config of the 16 sentences that collapsed anywhere, 118 wavs), `collapse_wavs.txt` (the collapsed-wav list).
 
-## 8. Not yet run
+## 9. Not yet run
 
-Seeds 1-2 for any cell (`SEEDS="1 2"`); the listening study build
+The teacher-forced PPL run (section 7); seeds 1-2 for any cell
+(`SEEDS="1 2"`); the listening study build
 (`docs/superpowers/specs/2026-11-24-qwen-mos-sentence-set-design.md`);
 an optional higher-precision prompt cell (`--prefix-bits 6`) to price the
 0.014 speaker-similarity gap to the fp16 prompt.
