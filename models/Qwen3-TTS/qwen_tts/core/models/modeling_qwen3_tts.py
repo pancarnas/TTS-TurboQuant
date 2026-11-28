@@ -2071,6 +2071,59 @@ class Qwen3TTSForConditionalGeneration(Qwen3TTSPreTrainedModel, GenerationMixin)
             "return_dict_in_generate": getattr(kwargs, "return_dict_in_generate", True)
         }
         
+        (
+            talker_input_embeds,
+            talker_attention_mask,
+            trailing_text_hiddens,
+            tts_pad_embed,
+        ) = self.build_talker_inputs(
+            input_ids, instruct_ids, ref_ids, voice_clone_prompt, languages, speakers, non_streaming_mode
+        )
+
+        # forward
+        talker_cache = self.build_talker_cache(turboquant_config)
+
+        talker_result = self.talker.generate(
+            inputs_embeds=talker_input_embeds,
+            attention_mask=talker_attention_mask,
+            trailing_text_hidden=trailing_text_hiddens,
+            tts_pad_embed=tts_pad_embed,
+            past_key_values=talker_cache,
+            **talker_kwargs,
+        )
+
+        # Store last cache for post-generation inspection (e.g. memory_report())
+        self.last_kv_cache = talker_cache
+
+        talker_codes = torch.stack([hid[-1] for hid in talker_result.hidden_states if hid[-1] is not None], dim=1)
+        talker_hidden_states = torch.cat([hid[0][-1][:, -1:] for hid in talker_result.hidden_states], dim=1)[:, :-1]
+
+        first_codebook = talker_codes[:, :, 0]
+        is_stop_token = (first_codebook ==  self.config.talker_config.codec_eos_token_id)
+        stop_indices = torch.argmax(is_stop_token.int(), dim=1)
+        has_stop_token = is_stop_token.any(dim=1)
+        effective_lengths = torch.where(has_stop_token, stop_indices, talker_codes.shape[1])
+
+        talker_codes_list = [talker_codes[i, :length, ] for i, length in enumerate(effective_lengths)]
+        talker_hidden_states_list = [talker_hidden_states[i, :length, :] for i, length in enumerate(effective_lengths)]
+
+        return talker_codes_list, talker_hidden_states_list
+
+    def build_talker_inputs(
+        self,
+        input_ids: list[torch.Tensor],
+        instruct_ids: Optional[list[torch.Tensor]],
+        ref_ids: Optional[list[torch.Tensor]],
+        voice_clone_prompt: Optional[dict],
+        languages: list[str],
+        speakers: Optional[list[str]],
+        non_streaming_mode: bool,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Prefill embeddings for the talker, exactly as generate() builds them.
+
+        Returns (talker_input_embeds, talker_attention_mask,
+        trailing_text_hiddens, tts_pad_embed); left-padded for batching.
+        """
         talker_input_embeds = [[] for _ in range(len(input_ids))]
 
         voice_clone_spk_embeds = None
@@ -2273,8 +2326,10 @@ class Qwen3TTSForConditionalGeneration(Qwen3TTSPreTrainedModel, GenerationMixin)
         padding_mask = arange_tensor >= lengths_tensor
         padded_hiddens[padding_mask] = pad_embedding_vector
         trailing_text_hiddens = padded_hiddens
+        return talker_input_embeds, talker_attention_mask, trailing_text_hiddens, tts_pad_embed
 
-        # forward
+    def build_talker_cache(self, turboquant_config: Optional[TurboQuantConfig]):
+        """The KV cache generate() runs the talker with: TurboQuant or dynamic."""
         if turboquant_config is not None and turboquant_config.enabled:
             talker_cache = TurboQuantKVCache(
                 turboquant_config,
@@ -2283,32 +2338,7 @@ class Qwen3TTSForConditionalGeneration(Qwen3TTSPreTrainedModel, GenerationMixin)
             )
         else:
             talker_cache = DynamicCache()
-
-        talker_result = self.talker.generate(
-            inputs_embeds=talker_input_embeds,
-            attention_mask=talker_attention_mask,
-            trailing_text_hidden=trailing_text_hiddens,
-            tts_pad_embed=tts_pad_embed,
-            past_key_values=talker_cache,
-            **talker_kwargs,
-        )
-
-        # Store last cache for post-generation inspection (e.g. memory_report())
-        self.last_kv_cache = talker_cache
-
-        talker_codes = torch.stack([hid[-1] for hid in talker_result.hidden_states if hid[-1] is not None], dim=1)
-        talker_hidden_states = torch.cat([hid[0][-1][:, -1:] for hid in talker_result.hidden_states], dim=1)[:, :-1]
-
-        first_codebook = talker_codes[:, :, 0]
-        is_stop_token = (first_codebook ==  self.config.talker_config.codec_eos_token_id)
-        stop_indices = torch.argmax(is_stop_token.int(), dim=1)
-        has_stop_token = is_stop_token.any(dim=1)
-        effective_lengths = torch.where(has_stop_token, stop_indices, talker_codes.shape[1])
-
-        talker_codes_list = [talker_codes[i, :length, ] for i, length in enumerate(effective_lengths)]
-        talker_hidden_states_list = [talker_hidden_states[i, :length, :] for i, length in enumerate(effective_lengths)]
-
-        return talker_codes_list, talker_hidden_states_list
+        return talker_cache
 
 __all__ = [
     "Qwen3TTSForConditionalGeneration",
