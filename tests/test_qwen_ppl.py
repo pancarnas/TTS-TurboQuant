@@ -82,6 +82,36 @@ def test_margin_stats():
     assert mean == 1.0 and p10 < 1.0
 
 
+def _single(name: str, extra: dict):
+    src = open(os.path.join(_BENCH, "qwen_ppl.py"), encoding="utf-8").read()
+    start = src.index(f"def {name}(")
+    end = src.index("\ndef ", start + 1)
+    ns = dict(extra)
+    exec(compile(src[start:end], "qwen_ppl.py", "exec"), ns)
+    return ns[name]
+
+
+def test_quant_specs_drops_fp16_and_rejects_empty():
+    fp16 = (None, None, None)
+    quant_specs = _single("quant_specs", {"FP16_SPEC": fp16})
+    assert quant_specs([fp16, (3, 3, 0), (2, 2, 0)]) == [(3, 3, 0), (2, 2, 0)]
+    with pytest.raises(SystemExit):
+        quant_specs([fp16])
+
+
+def test_score_rows_reference_and_identical_config():
+    m = _load("ppl_metrics")
+    ref = torch.tensor([[2.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 2.0]])
+    targets = torch.tensor([0, 1])
+    fp16 = m.score_rows(ref, None, targets, eos_id=2)
+    assert len(fp16) == len(m.METRIC_COLUMNS)
+    assert fp16[0] == 2 and fp16[3:7] == [0.0, 0.0, 0.0, 1.0] and fp16[7] == ""
+    assert fp16[8] == round(float(torch.log_softmax(ref[-1], -1)[2]), 4)
+    same = m.score_rows(ref, ref.clone(), targets, eos_id=2)
+    assert same[1] == fp16[1] and same[3:8] == [0.0, 0.0, 0.0, 1.0, ""]
+    assert same[9:] == fp16[9:]
+
+
 def test_done_keys_reads_group_idx_config(tmp_path):
     m = _load("ppl_metrics")
     p = tmp_path / "ppl.csv"

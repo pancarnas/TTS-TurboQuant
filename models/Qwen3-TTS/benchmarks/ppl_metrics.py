@@ -8,6 +8,7 @@ Kept model-free so the laptop suite (tests/test_qwen_ppl.py) covers them.
 from __future__ import annotations
 
 import csv
+import math
 import os
 from collections.abc import Sequence
 
@@ -69,6 +70,70 @@ def margin_stats(logits: torch.Tensor) -> tuple[float, float]:
     top2 = logits.float().topk(2, dim=-1).values
     margin = top2[:, 0] - top2[:, 1]
     return float(margin.mean()), float(margin.quantile(0.10))
+
+
+def eos_logp(row: torch.Tensor, eos_id: int) -> float:
+    """log p(stop) from the logits of the step after the last true frame."""
+    return float(F.log_softmax(row.float(), -1)[eos_id])
+
+
+METRIC_COLUMNS = [
+    "n_tokens",
+    "nll",
+    "ppl",
+    "delta_nll",
+    "kl_mean",
+    "kl_p95",
+    "top1_agree",
+    "first_flip",
+    "eos_logp",
+    "fp16_margin_mean",
+    "fp16_margin_p10",
+]
+ID_COLUMNS = ["group", "idx", "config", "key_bits", "value_bits", "rw"]
+CELL_COLUMNS = [
+    "protected_layers",
+    "key_group",
+    "pre_rope",
+    "protect_prefix",
+    "prefix_codebook",
+    "prefix_bits",
+]
+PPL_COLUMNS = ID_COLUMNS + CELL_COLUMNS + METRIC_COLUMNS
+
+
+def score_rows(
+    ref: torch.Tensor, logits: torch.Tensor | None, targets: torch.Tensor, eos_id: int
+) -> list:
+    """METRIC_COLUMNS values for one config; ``logits`` None = the fp16 reference row.
+
+    ``ref``/``logits`` are (T+1, V): rows 0..T-1 score the T true frames, row T
+    is the stop decision. Rounding matches the VALL-E table.
+    """
+    nll_ref = nll_of(ref[:-1], targets)
+    m_mean, m_p10 = margin_stats(ref[:-1])
+    if logits is None:
+        nll, delta, kl_mean, kl_p95, agree, flip = nll_ref, 0.0, 0.0, 0.0, 1.0, ""
+        last = ref[-1]
+    else:
+        nll = nll_of(logits[:-1], targets)
+        delta = nll - nll_ref
+        kl, agree, flip = kl_and_flips(ref[:-1], logits[:-1])
+        kl_mean, kl_p95 = float(kl.mean()), float(kl.quantile(0.95))
+        last = logits[-1]
+    return [
+        int(targets.numel()),
+        round(nll, 6),
+        round(math.exp(nll), 4),
+        round(delta, 6),
+        round(kl_mean, 6),
+        round(kl_p95, 6),
+        round(agree, 4),
+        flip,
+        round(eos_logp(last, eos_id), 4),
+        round(m_mean, 4),
+        round(m_p10, 4),
+    ]
 
 
 def done_keys(out_path: str) -> set[tuple[str, int, str]]:
