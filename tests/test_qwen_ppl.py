@@ -5,6 +5,7 @@ model refactor the script relies on.
 
 from __future__ import annotations
 
+import importlib.util
 import os
 
 import pytest
@@ -18,6 +19,15 @@ _MODEL_PATH = os.path.join(
 )
 
 
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(
+        name, os.path.join(_BENCH, f"{name}.py")
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def test_generate_delegates_prompt_building():
     src = open(_MODEL_PATH, encoding="utf-8").read()
     assert "def build_talker_inputs(" in src
@@ -25,3 +35,56 @@ def test_generate_delegates_prompt_building():
     gen = src[src.index("    def generate(") :]
     assert "self.build_talker_inputs(" in gen
     assert "self.build_talker_cache(" in gen
+
+
+def test_frame_embeds_sums_all_codebooks():
+    m = _load("ppl_metrics")
+    torch.manual_seed(0)
+    cb0 = torch.nn.Embedding(8, 4)
+    rest = [torch.nn.Embedding(8, 4), torch.nn.Embedding(8, 4)]
+    codes = torch.tensor([[1, 2, 3], [4, 5, 6]])
+    out = m.frame_embeds(cb0, rest, codes)
+    assert out.shape == (1, 2, 4)
+    want = cb0.weight[1] + rest[0].weight[2] + rest[1].weight[3]
+    assert torch.allclose(out[0, 0], want)
+
+
+def test_step_input_uses_trailing_text_then_pad():
+    m = _load("ppl_metrics")
+    frames = torch.arange(3.0).view(1, 3, 1)
+    trailing = torch.tensor([[[10.0], [20.0]]])
+    pad = torch.tensor([[[100.0]]])
+    assert m.step_input(frames, trailing, pad, 1).item() == 21.0
+    assert m.step_input(frames, trailing, pad, 2).item() == 102.0
+    assert m.step_input(frames, trailing, pad, 2).shape == (1, 1, 1)
+
+
+def test_nll_of_confident_logits_is_near_zero():
+    m = _load("ppl_metrics")
+    logits = torch.tensor([[20.0, 0.0, 0.0], [0.0, 20.0, 0.0]])
+    assert m.nll_of(logits, torch.tensor([0, 1])) < 1e-3
+    assert m.nll_of(logits, torch.tensor([1, 0])) > 19.0
+
+
+def test_kl_and_flips_identical_and_flipped():
+    m = _load("ppl_metrics")
+    ref = torch.tensor([[2.0, 0.0], [0.0, 2.0]])
+    kl, agree, flip = m.kl_and_flips(ref, ref.clone())
+    assert float(kl.abs().max()) < 1e-6 and agree == 1.0 and flip == ""
+    q = torch.tensor([[0.0, 2.0], [0.0, 2.0]])
+    kl, agree, flip = m.kl_and_flips(ref, q)
+    assert float(kl[0]) > 0 and agree == 0.5 and flip == 0
+
+
+def test_margin_stats():
+    m = _load("ppl_metrics")
+    mean, p10 = m.margin_stats(torch.tensor([[3.0, 1.0, 0.0], [2.0, 2.0, 0.0]]))
+    assert mean == 1.0 and p10 < 1.0
+
+
+def test_done_keys_reads_group_idx_config(tmp_path):
+    m = _load("ppl_metrics")
+    p = tmp_path / "ppl.csv"
+    p.write_text("group,idx,config,ppl\ng,0,fp16,1\ng,0,K3V3@0,2\n")
+    assert m.done_keys(str(p)) == {("g", 0, "fp16"), ("g", 0, "K3V3@0")}
+    assert m.done_keys(str(tmp_path / "missing.csv")) == set()
