@@ -58,7 +58,9 @@ def kl_and_flips(
     """KL(ref||q) per step, top-1 agreement, first argmax flip ('' if none)."""
     logp_ref = F.log_softmax(logits_ref.float(), dim=-1)
     logp_q = F.log_softmax(logits_q.float(), dim=-1)
-    kl = (logp_ref.exp() * (logp_ref - logp_q)).sum(-1)
+    # ids masked to -inf in both (control tokens) contribute 0, not -inf - -inf = nan
+    diff = (logp_ref - logp_q).masked_fill(logp_ref == float("-inf"), 0.0)
+    kl = (logp_ref.exp() * diff).sum(-1)
     agree = logits_ref.argmax(-1) == logits_q.argmax(-1)
     flips = (~agree).nonzero()
     first_flip: int | str = int(flips[0]) if len(flips) else ""

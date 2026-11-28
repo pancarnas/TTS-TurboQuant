@@ -77,6 +77,18 @@ def test_kl_and_flips_identical_and_flipped():
     assert float(kl[0]) > 0 and agree == 0.5 and flip == 0
 
 
+def test_kl_and_flips_finite_under_control_id_mask():
+    m = _load("ppl_metrics")
+    ref = m.mask_control_ids(
+        torch.tensor([[2.0, 0.0, 0.0, 0.0]]), 4, eos_id=3, n_control=2
+    )
+    q = m.mask_control_ids(
+        torch.tensor([[0.0, 2.0, 0.0, 0.0]]), 4, eos_id=3, n_control=2
+    )
+    kl, _, _ = m.kl_and_flips(ref, q)
+    assert torch.isfinite(kl).all() and float(kl[0]) > 0
+
+
 def test_margin_stats():
     m = _load("ppl_metrics")
     mean, p10 = m.margin_stats(torch.tensor([[3.0, 1.0, 0.0], [2.0, 2.0, 0.0]]))
