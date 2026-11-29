@@ -264,6 +264,7 @@ class TurboQuantKVCache(DynamicCache):
                 key_group=self.config.key_group,
                 prefix_codebook=self.config.prefix_codebook,
                 prefix_bits=self.config.prefix_bits,
+                value_group=self.config.value_group,
             )
         return self._compressors[layer_idx]
 
@@ -298,10 +299,12 @@ class TurboQuantKVCache(DynamicCache):
     ) -> None:
         """Run actual compression on tokens that fell outside the residual window.
 
-        With ``config.key_group`` > 0 the span end is rounded DOWN to a multiple
-        of the group so every compressed block is a whole group aligned to the
-        start of the compressible region (position 0, or the end of the
-        protected prefix); the partial tail stays fp16 until its group fills.
+        With ``config.key_group`` or ``config.value_group`` > 0 the span end is
+        rounded DOWN to a multiple of the group so every compressed block is a
+        whole group aligned to the start of the compressible region (position
+        0, or the end of the protected prefix); the partial tail stays fp16
+        until its group fills. (The config requires both groups to be equal
+        when both are set, so one rounding serves keys and values.)
         """
         rw = self.config.residual_window
         pfx = self._prefix_len.get(layer_idx, 0)
@@ -309,7 +312,7 @@ class TurboQuantKVCache(DynamicCache):
             return
         already_compressed = max(self._compressed_upto.get(layer_idx, 0), pfx)
         want_compressed_upper = new_total_len - rw
-        g = self.config.key_group
+        g = max(self.config.key_group, self.config.value_group)
         if g > 0:
             want_compressed_upper = already_compressed + ((want_compressed_upper - already_compressed) // g) * g
         if want_compressed_upper <= already_compressed:
@@ -498,18 +501,19 @@ class TurboQuantKVCache(DynamicCache):
             pfx_k_bytes = pfx_q * compressed_bytes_per_token(
                 D, kb_pfx, 0, meta_scalars(kb_pfx, self.config.prefix_codebook), pfx_q
             ) if pfx_q else 0
-            pfx_v_bytes = pfx_q * compressed_bytes_per_token(D, vb)
+            pfx_v_bytes = pfx_q * compressed_bytes_per_token(D, vb, self.config.value_group)
 
             # Simulated: what compression WOULD store = compressed chunks + fp16
             # residual. Shared formula (turboquant.compressors_v3); keys carry
-            # the group min/scale metadata when key_group > 0.
+            # the group min/scale metadata when key_group > 0, values when
+            # value_group > 0.
             sim_k = (
                 (compressed_tokens * compressed_bytes_per_token(D, kb, self.config.key_group) + rw * D * 2 + pfx_k_bytes)
                 * B
                 * H
             )
             sim_v = (
-                (compressed_tokens * compressed_bytes_per_token(D, vb) + rw * D * 2 + pfx_v_bytes)
+                (compressed_tokens * compressed_bytes_per_token(D, vb, self.config.value_group) + rw * D * 2 + pfx_v_bytes)
                 * B
                 * H
             )

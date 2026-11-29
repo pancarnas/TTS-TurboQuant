@@ -14,8 +14,13 @@ of every scored distribution; only eos stays. Recordings longer than
 Per (sentence, config) row (--out): the VALL-E columns (nll, ppl, delta_nll,
 kl_mean, kl_p95, top1_agree, first_flip, fp16 margins) plus eos_logp, the
 log p(stop) after the last true frame (the stutter-loop quantity), plus the
-run-wide cell columns the recorder writes. One invocation = one cell, one
-output file; --resume keys rows by (group, idx, config).
+run-wide cell columns the recorder writes, and rotation_seed. One invocation =
+one cell, one output file; --resume keys rows by (group, idx, config).
+
+The forced pass is deterministic, so the only source of run-to-run variance is
+the random rotation of the quantizer: --rotation-seed (default 42, the seed of
+every run so far) re-draws it. Runs at different rotation seeds go to different
+--out files (scripts/gpu/16_qwen_ppl.sh RSEED) and are pooled offline.
 
 Run from the repo root (GPU box):
   python models/Qwen3-TTS/benchmarks/qwen_ppl.py \
@@ -49,6 +54,7 @@ from kv_attn_divergence_experiment import (
 )
 from ppl_metrics import (
     PPL_COLUMNS,
+    check_header,
     done_keys,
     frame_embeds,
     mask_control_ids,
@@ -125,10 +131,12 @@ def cell_config(args: Any) -> dict:
     return dict(
         protected_layers=args.protected_layers,
         key_group=args.key_group,
+        value_group=args.value_group,
         pre_rope_keys=args.pre_rope_keys,
         protect_prefix=args.protect_prefix,
         prefix_codebook=args.prefix_codebook,
         prefix_bits=args.prefix_bits,
+        rotation_seed=args.rotation_seed,
     )
 
 
@@ -196,6 +204,8 @@ def run(args: Any, wrapper: Qwen3TTSModel) -> None:
         ],
         allowed,
     )
+    if args.resume:
+        check_header(args.out)
     done = done_keys(args.out) if args.resume else set()
     append = args.resume and os.path.exists(args.out) and os.path.getsize(args.out) > 0
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
@@ -251,10 +261,18 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--configs", default="K4V4@0,K3V3@0,K2V2@0")
     ap.add_argument("--protected-layers", type=int, default=0)
     ap.add_argument("--key-group", type=int, default=0)
+    ap.add_argument("--value-group", type=int, default=0)
     ap.add_argument("--pre-rope-keys", action="store_true")
     ap.add_argument("--protect-prefix", type=int, default=0)
     ap.add_argument("--prefix-codebook", choices=["", "kmeans", "minmax"], default="")
     ap.add_argument("--prefix-bits", type=int, default=0)
+    ap.add_argument(
+        "--rotation-seed",
+        type=int,
+        default=42,
+        help="seed of the quantizer's random rotations (42 = all runs so far); "
+        "the only run-to-run variance of a teacher-forced pass",
+    )
     ap.add_argument(
         "--max-forced-tokens",
         type=int,

@@ -141,3 +141,54 @@ def test_done_keys_reads_group_idx_config(tmp_path):
     p.write_text("group,idx,config,ppl\ng,0,fp16,1\ng,0,K3V3@0,2\n")
     assert m.done_keys(str(p)) == {("g", 0, "fp16"), ("g", 0, "K3V3@0")}
     assert m.done_keys(str(tmp_path / "missing.csv")) == set()
+
+
+def test_rotation_seed_is_the_last_cell_column_and_cell_config_matches():
+    import types
+
+    m = _load("ppl_metrics")
+    assert m.CELL_COLUMNS[-1] == "rotation_seed"
+    assert m.PPL_COLUMNS == m.ID_COLUMNS + m.CELL_COLUMNS + m.METRIC_COLUMNS
+    cell_config = _single("cell_config", {})
+    args = types.SimpleNamespace(
+        protected_layers=0,
+        key_group=32,
+        value_group=32,
+        pre_rope_keys=True,
+        protect_prefix=-1,
+        prefix_codebook="minmax",
+        prefix_bits=4,
+        rotation_seed=43,
+    )
+    cfg = cell_config(args)
+    # values are written positionally in CELL_COLUMNS order (the keys are make_config kwargs)
+    assert len(cfg) == len(m.CELL_COLUMNS) and list(cfg)[-1] == "rotation_seed"
+    assert list(cfg.values()) == [0, 32, 32, True, -1, "minmax", 4, 43]
+
+
+def test_check_header_rejects_files_without_rotation_seed(tmp_path):
+    m = _load("ppl_metrics")
+    old = tmp_path / "old.csv"
+    old.write_text(",".join(m.PPL_COLUMNS[:-1]) + "\n")  # pre-rotation_seed layout
+    with pytest.raises(SystemExit):
+        m.check_header(str(old))
+    new = tmp_path / "new.csv"
+    new.write_text(",".join(m.PPL_COLUMNS) + "\n")
+    m.check_header(str(new))  # same header: fine
+    m.check_header(str(tmp_path / "absent.csv"))  # nothing to check
+
+
+def test_make_config_passes_the_rotation_seed():
+    # exec-extract make_config from the divergence runner (importing the module needs the model package)
+    from turboquant.config import TurboQuantConfig
+
+    src = open(os.path.join(_BENCH, "kv_attn_divergence_experiment.py"), encoding="utf-8").read()
+    start = src.index("def make_config(")
+    end = src.index("\ndef ", start + 1)
+    ns = {"TurboQuantConfig": TurboQuantConfig}
+    exec(compile(src[start:end], "kv_attn_divergence_experiment.py", "exec"), ns)
+    make_config = ns["make_config"]
+    assert make_config(2, 2, 0).seed == 42
+    assert make_config(2, 2, 0, rotation_seed=43).seed == 43
+    cfg = make_config(2, 2, 0, protected_layers=0, key_group=32, value_group=32)
+    assert cfg.key_group == 32 and cfg.value_group == 32 and cfg.track_only is False

@@ -322,6 +322,7 @@ class TurboQuantV3:
         key_group: int = 0,
         prefix_codebook: str = "",
         prefix_bits: int = 0,
+        value_group: int = 0,
     ):
         if prefix_codebook not in ("", "kmeans", "minmax"):
             raise ValueError(f"unknown prefix_codebook {prefix_codebook!r}")
@@ -331,6 +332,7 @@ class TurboQuantV3:
         self.residual_window = residual_window
         self.device = device
         self.key_group = int(key_group)
+        self.value_group = int(value_group)
 
         # Layer-adaptive: first/last N layers get more bits
         is_protected = layer_idx < protected_layers or layer_idx >= (
@@ -344,13 +346,18 @@ class TurboQuantV3:
         self.value_bits = min(effective_value_bits, 8)
 
         seed_base = seed + layer_idx * 1000
-        # Group scaling applies to KEYS only (the paper's temporal range
-        # adaptation); values keep the fixed Lloyd-Max codebook.
+        # Group scaling: key_group is the paper's temporal range adaptation
+        # (keys); value_group applies the same min-max stage to the values
+        # (0 = the fixed Lloyd-Max codebook, the default for both).
         self.key_compressor = MSECompressor(
             head_dim, self.key_bits, seed=seed_base, device=device, group=self.key_group
         )
         self.val_compressor = MSECompressor(
-            head_dim, self.value_bits, seed=seed_base + 500, device=device
+            head_dim,
+            self.value_bits,
+            seed=seed_base + 500,
+            device=device,
+            group=self.value_group,
         )
         # Prompt-span keys use a codebook fitted on the prompt itself; same
         # seed as key_compressor so the rotation matches.
@@ -513,4 +520,5 @@ class TurboQuantV3:
             "key_bits": self.key_bits,
             "value_bits": self.value_bits,
             "key_group": self.key_group,
+            "value_group": self.value_group,
         }

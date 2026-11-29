@@ -109,12 +109,31 @@ ID_COLUMNS = ["group", "idx", "config", "key_bits", "value_bits", "rw"]
 CELL_COLUMNS = [
     "protected_layers",
     "key_group",
+    "value_group",
     "pre_rope",
     "protect_prefix",
     "prefix_codebook",
     "prefix_bits",
+    "rotation_seed",  # seed of the rotation matrices (42 = the first runs)
 ]
 PPL_COLUMNS = ID_COLUMNS + CELL_COLUMNS + METRIC_COLUMNS
+
+
+def check_header(out_path: str) -> None:
+    """Refuse to append to a CSV whose header differs from PPL_COLUMNS.
+
+    Files written before the ``rotation_seed`` column have one column fewer;
+    appending to them would misalign every new row. Use a fresh --out instead.
+    """
+    if not os.path.exists(out_path) or os.path.getsize(out_path) == 0:
+        return
+    with open(out_path, newline="", encoding="utf-8") as fh:
+        have = next(csv.reader(fh), [])
+    if have != PPL_COLUMNS:
+        raise SystemExit(
+            f"--resume: {out_path} has a different header than this branch writes "
+            f"({len(have)} vs {len(PPL_COLUMNS)} columns); use a fresh --out"
+        )
 
 
 def score_rows(

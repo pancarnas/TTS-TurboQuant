@@ -94,10 +94,18 @@ under `models/Qwen3-TTS/benchmarks/outputs/keyfix_<cell>/`.
    rank, key variance in the top-8 query directions, attention mass on the first
    64 keys and on the prompt). Smoke with MAXPG=2 first. Download the three
    `results/keygauss_stats*` files (small).
-2. Seeds. On the box, ~5 GPU hours:
-   `CELLS="g32 g32pre" CFGS="fp16,K3V3@0" SEEDS="1 2" MAXPG=50 nohup bash scripts/gpu/14_qwen_keyfix.sh > logs/keyfix_seeds.log 2>&1 &`
-   Settles whether g32pre's 6% is real. Then re-run the reducer, re-download,
-   re-run `tools/analyze_keyfix.py`.
+2. Seeds and the two missing controls (planned 2026-11-29 after the paper
+   review; commands in `docs/keyfix_experiment.md`, "Error bars and the two
+   missing controls"): (a) `pm4nog` proxy cell (pm4 without g32) at K3V3 /
+   K2V3 on the 195 list; (b) Table IV rows with sampling seeds 1 and 2
+   (`SEEDS="1 2"`, the audio runs sample at t=0.9); (c) Table II with rotation
+   seeds 43 / 44 (`RSEED` knob of `16_qwen_ppl.sh`, `--rotation-seed` in
+   `qwen_ppl.py`, `rotation_seed` column); (d) `pm4vg` value-side group
+   scaling (`TurboQuantConfig.value_group`, `--value-group`, wav `_vg=32`,
+   label `+vg32`) at K2V2 / K3V2. Analysis on the laptop:
+   `tools/analyze_mos_keyfix.py` (seed std, collapses per seed, paired dWER CI)
+   and `tools/analyze_qwen_ppl.py` (PPL / top-1 / KL ± std over rotation
+   seeds). The old 50-sentence g32/g32pre seed job is superseded.
 2b. Prompt protection: DONE 2026-11-17 (`TurboQuantConfig.protect_prefix`,
    -1 = whole prefill, N > 0 fixed; cells `pp` and `g32pp` in 03/14 scripts;
    wav segment `_pp=prompt` / `_pp=N`, CSV column `protect_prefix`, config

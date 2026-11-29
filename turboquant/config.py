@@ -40,6 +40,11 @@ class TurboQuantConfig:
     # coordinate per group (= 32/key_group bits per key element). 0 = off
     # (fixed Lloyd-Max codebook, the current behaviour). Keys only.
     key_group: int = 0
+    # value_group > 0: the same per-group min-max scaling for the ROTATED values
+    # (OmniKVQuant did not do this; it is the control for "2-bit values set the
+    # limit once the keys are repaired"). Same metadata cost per value element.
+    # When both groups are set they must be equal (one span rounding per cache).
+    value_group: int = 0
     # pre_rope_keys: quantize keys BEFORE rotary position embedding and re-apply
     # RoPE to the reconstruction. Only meaningful for RoPE models (Qwen3-TTS);
     # VALL-E-X has additive sinusoidal positions and ignores it.
@@ -67,3 +72,10 @@ class TurboQuantConfig:
             raise ValueError("prefix_codebook requires protect_prefix == -1")
         if self.prefix_bits < 0:
             raise ValueError(f"prefix_bits must be >= 0, got {self.prefix_bits}")
+        if self.key_group < 0 or self.value_group < 0:
+            raise ValueError("key_group and value_group must be >= 0")
+        if self.key_group and self.value_group and self.key_group != self.value_group:
+            raise ValueError(
+                f"key_group ({self.key_group}) and value_group ({self.value_group}) "
+                "must be equal when both are set"
+            )

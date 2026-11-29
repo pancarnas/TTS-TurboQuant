@@ -12,6 +12,11 @@ cell_flags() {
     pk3)    echo "--key-group 32 --pre-rope-keys --protect-prefix -1 --prefix-codebook kmeans --prefix-bits 3" ;;
     pm3)    echo "--key-group 32 --pre-rope-keys --protect-prefix -1 --prefix-codebook minmax --prefix-bits 3" ;;
     pm4)    echo "--key-group 32 --pre-rope-keys --protect-prefix -1 --prefix-codebook minmax --prefix-bits 4" ;;
-    *) echo "unknown cell '$1' (plain|g32|pre|g32pre|pp|g32pp|pk2|pk3|pm3|pm4)" >&2; exit 2 ;;
+    # pm4 minus group scaling: 4-bit min-max prompt codebook, generated keys on the
+    # fixed Lloyd-Max codebook. Tells whether g32 is still needed once the prompt is fixed.
+    pm4nog) echo "--pre-rope-keys --protect-prefix -1 --prefix-codebook minmax --prefix-bits 4" ;;
+    # pm4 plus the same 32-token min-max scaling on the values (the value-side control).
+    pm4vg)  echo "--key-group 32 --value-group 32 --pre-rope-keys --protect-prefix -1 --prefix-codebook minmax --prefix-bits 4" ;;
+    *) echo "unknown cell '$1' (plain|g32|pre|g32pre|pp|g32pp|pk2|pk3|pm3|pm4|pm4nog|pm4vg)" >&2; exit 2 ;;
   esac
 }

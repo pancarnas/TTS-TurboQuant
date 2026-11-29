@@ -39,6 +39,7 @@ COLS = [
     "rw",
     "protected_layers",
     "key_group",
+    "value_group",
     "pre_rope",
     "protect_prefix",
     "prefix_codebook",
@@ -53,7 +54,7 @@ COLS = [
     "relmse_k",
     "relmse_v",
 ]
-_N_ID = 13
+_N_ID = 14
 _METRIC_NAMES = COLS[_N_ID:]
 
 # rope_keys lives in the Qwen cache module; load it by path (importing the
@@ -209,9 +210,9 @@ def test_streaming_aggregate_matches_means_and_diff():
 def test_summarize_groups_by_config():
     summarize = _single_func("summarize", {"_METRICS": _METRIC_NAMES})
     rows = [
-        ("g", 0, 0, 10, 4, 4, 24, 2, 0, 0, 0, "", 0) + tuple([0.02] * 9),
-        ("g", 1, 0, 10, 4, 2, 24, 2, 0, 0, 0, "", 0) + tuple([0.20] * 9),
-        ("g", 1, 0, 10, 4, 2, 24, 0, 0, 0, 0, "", 0) + tuple([0.50] * 9),  # other pl -> own bucket
+        ("g", 0, 0, 10, 4, 4, 24, 2, 0, 0, 0, 0, "", 0) + tuple([0.02] * 9),
+        ("g", 1, 0, 10, 4, 2, 24, 2, 0, 0, 0, 0, "", 0) + tuple([0.20] * 9),
+        ("g", 1, 0, 10, 4, 2, 24, 0, 0, 0, 0, 0, "", 0) + tuple([0.50] * 9),  # other pl -> own bucket
     ]
     df = pd.DataFrame(rows, columns=COLS)
     out = summarize(df)
@@ -489,10 +490,10 @@ def test_load_done_reads_group_idx_pairs(tmp_path):
     p = tmp_path / "k.csv"
     assert load_done(str(p), 2) == set()  # missing -> empty
     rows = [
-        ("g", 0, 0, 10, 4, 4, 24, 2, 0, 0, 0, "", 0) + tuple([0.1] * 9),
-        ("g", 0, 1, 10, 4, 2, 24, 2, 0, 0, 0, "", 0) + tuple([0.2] * 9),  # same sentence, other config
-        ("g", 1, 0, 10, 4, 4, 24, 2, 0, 0, 0, "", 0) + tuple([0.3] * 9),
-        ("g", 2, 0, 10, 4, 4, 24, 0, 0, 0, 0, "", 0) + tuple([0.4] * 9),  # different protected_layers
+        ("g", 0, 0, 10, 4, 4, 24, 2, 0, 0, 0, 0, "", 0) + tuple([0.1] * 9),
+        ("g", 0, 1, 10, 4, 2, 24, 2, 0, 0, 0, 0, "", 0) + tuple([0.2] * 9),  # same sentence, other config
+        ("g", 1, 0, 10, 4, 4, 24, 2, 0, 0, 0, 0, "", 0) + tuple([0.3] * 9),
+        ("g", 2, 0, 10, 4, 4, 24, 0, 0, 0, 0, 0, "", 0) + tuple([0.4] * 9),  # different protected_layers
     ]
     pd.DataFrame(rows, columns=COLS).to_csv(p, index=False)
     # only rows recorded under the SAME protected_layers count as done
@@ -504,7 +505,7 @@ def test_load_done_refuses_prefix_csv_without_protected_layers(tmp_path):
     load_done = _single_func("load_done", {"pd": pd, "os": os})
     p = tmp_path / "old.csv"
     old_cols = [c for c in COLS if c != "protected_layers"]
-    rows = [("g", 0, 0, 10, 4, 4, 24, 0, 0, 0, "", 0) + tuple([0.1] * 9)]
+    rows = [("g", 0, 0, 10, 4, 4, 24, 0, 0, 0, 0, "", 0) + tuple([0.1] * 9)]
     pd.DataFrame(rows, columns=old_cols).to_csv(p, index=False)
     with pytest.raises(SystemExit):
         load_done(str(p), 2)

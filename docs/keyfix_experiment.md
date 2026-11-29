@@ -292,6 +292,74 @@ Absolute PPL is not comparable with the VALL-E numbers (different tokenizer,
 2048 symbols at 12 Hz against 1024 at 75 Hz); read the deltas across configs
 within each model.
 
+## Error bars and the two missing controls (planned 2026-11-29)
+
+Reviewer pass on the paper draft: every Qwen number is one run, and values
+were never range-adapted. Four jobs, in this order, all resumable, about one
+day of L4 time in total. Pull the branch on the box first (`git pull --ff-only
+origin exp/keyfix-group-prerope`); the cells live in `scripts/gpu/_cells.sh`.
+
+Note on seeds: the audio runs SAMPLE at temperature 0.9 (wav names carry
+`_sampling_s<seed>_t0.9`), so `SEEDS="1 2"` gives real run-to-run variance.
+The teacher-forced pass is deterministic; its only randomness is the rotation
+matrix, so `16_qwen_ppl.sh` takes `RSEED` (rotation seed, default 42 = the
+existing files) and writes `results/qwen_ppl_<cell>_rs<RSEED>.csv`.
+
+1. Proxy cell `pm4nog` = pm4 without `--key-group`: 4-bit min-max prompt
+   codebook, generated keys on the fixed codebook. Answers "is group scaling
+   still needed once the prompt is fixed". About 2.6 h.
+
+```
+head -2 docs/qwen_mos_idx_list.txt > idx2.txt
+CELLS="pm4nog" CFGS="fp16,K3V3@0" IDXFILE=idx2.txt NODIV=1 SCORE=0 bash scripts/gpu/14_qwen_keyfix.sh
+ls models/Qwen3-TTS/benchmarks/outputs/keyfix_pm4nog
+CELLS="pm4nog" CFGS="fp16,K3V3@0,K2V3@0" IDXFILE=docs/qwen_mos_idx_list.txt NODIV=1 nohup bash scripts/gpu/14_qwen_keyfix.sh > logs/keyfix_mos_pm4nog.log 2>&1 &
+```
+
+   Expected smoke wavs end in `_K3_V3_rw=0_pl=0_pre_pq=m4.wav` (no `_g=32`).
+   Reading: pm4 K3V3 had 1/195 collapses, WER 0.021. If pm4nog stays there,
+   g32 is not needed at K3 once the prompt is fixed; if it looks like pp K3V3
+   (58 %), the generated keys need it.
+
+2. Table IV with sampling seeds 1 and 2 (seed 0 exists; resume fills only
+   the missing wavs). pm4 about 12 h, g32pp about 3.5 h; run one after the
+   other.
+
+```
+CELLS="pm4" CFGS="fp16,K2V2@0,K2V3@0,K3V2@0,K3V3@0,K3V4@0,K4V4@0" SEEDS="1 2" IDXFILE=docs/qwen_mos_idx_list.txt NODIV=1 nohup bash scripts/gpu/14_qwen_keyfix.sh > logs/keyfix_mos_pm4_s12.log 2>&1 &
+CELLS="g32pp" CFGS="fp16,K2V2@0" SEEDS="1 2" IDXFILE=docs/qwen_mos_idx_list.txt NODIV=1 nohup bash scripts/gpu/14_qwen_keyfix.sh > logs/keyfix_mos_g32pp_s12.log 2>&1 &
+```
+
+   Progress: `ls models/Qwen3-TTS/benchmarks/outputs/keyfix_pm4 | grep -c _s1_`
+   reaches 1365 (7 configs x 195). The scorer appends the new seeds to
+   `results/qwen_keyfix_<cell>_scores.csv`. Download the scores CSVs and run
+   `python tools/analyze_mos_keyfix.py --scores-dir results/mos/results --idx-file results/mos/docs/qwen_mos_idx_list.txt --out results/mos/mos_keyfix_analysis.md`
+   (WER mean ± seed std, collapses per seed, paired dWER CI).
+
+3. Table II with rotation seeds 43 and 44, the Table II configs only, about
+   5 h:
+
+```
+for RS in 43 44; do RSEED=$RS CELLS="pm4 g32pp" CFGS="K4V4@0,K3V3@0,K4V2@0,K2V2@0" bash scripts/gpu/16_qwen_ppl.sh; done
+for RS in 43 44; do RSEED=$RS CELLS="g32pre" CFGS="K2V2@0" bash scripts/gpu/16_qwen_ppl.sh; done
+```
+
+   Download `results/qwen_ppl_*_rs4*.csv` (small) next to the seed-42 files
+   and run `python tools/analyze_qwen_ppl.py --results-dir results/mos/results --idx-file results/mos/docs/qwen_mos_idx_list.txt --out results/mos/qwen_ppl_analysis.md`.
+
+4. Value-side control `pm4vg` = pm4 plus `--value-group 32` (the same
+   32-token min-max stage on the values; `TurboQuantConfig.value_group`, wav
+   segment `_vg=32`, config label `+vg32`). About 2.6 h.
+
+```
+CELLS="pm4vg" CFGS="fp16,K2V2@0" IDXFILE=idx2.txt NODIV=1 SCORE=0 bash scripts/gpu/14_qwen_keyfix.sh
+CELLS="pm4vg" CFGS="fp16,K2V2@0,K3V2@0" IDXFILE=docs/qwen_mos_idx_list.txt NODIV=1 nohup bash scripts/gpu/14_qwen_keyfix.sh > logs/keyfix_mos_pm4vg.log 2>&1 &
+```
+
+   Reading: pm4 K2V2 / K3V2 had 7 / 9 collapses and +5 / +8 WER points. If
+   pm4vg brings them to the fp16 level, 2-bit values were a range problem
+   like the keys; if not, values need a different fix.
+
 ## Results, teacher-forced PPL, 195 sentences, three cells (2026-11-29)
 
 Run on the L4 in one job (`16_qwen_ppl.sh`, nine configs per cell), about

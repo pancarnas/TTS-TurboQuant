@@ -15,7 +15,9 @@
 #                            Others: pre g32pre pp g32pp, and the prefix-
 #                            codebook cells pk2 pk3 pm3 pm4 (g32 + pre-RoPE, prompt
 #                            keys quantized with levels fitted on the prompt:
-#                            k-means 2 bit / k-means 3 bit / min-max 3 bit / min-max 4 bit).
+#                            k-means 2 bit / k-means 3 bit / min-max 3 bit / min-max 4 bit),
+#                            and pm4nog (pm4 without --key-group: generated keys on
+#                            the fixed codebook; the "is g32 still needed" control).
 #   CFGS="fp16,K2V2@0,K2V4@0,K3V3@0"   configs per cell (fp16 = audio baseline)
 #   SEEDS="0"                paired seeds (3 = error bars, 3x the time)
 #   MAXPG=100                librispeech_pc sentences (50 halves everything)

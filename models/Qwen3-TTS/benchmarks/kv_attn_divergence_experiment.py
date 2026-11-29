@@ -79,6 +79,7 @@ COLUMNS = [
     "rw",
     "protected_layers",
     "key_group",
+    "value_group",
     "pre_rope",
     "protect_prefix",
     "prefix_codebook",
@@ -93,7 +94,7 @@ COLUMNS = [
     "relmse_k",
     "relmse_v",
 ]
-_N_ID = 13  # id/config columns before the metrics
+_N_ID = 14  # id/config columns before the metrics
 _METRICS = COLUMNS[_N_ID:]
 
 _CFG_RE = re.compile(r"[Kk](\d+)[Vv](\d+)@(\d+)$")
@@ -133,6 +134,8 @@ def make_config(
     protect_prefix: int = 0,
     prefix_codebook: str = "",
     prefix_bits: int = 0,
+    rotation_seed: int = 42,
+    value_group: int = 0,
 ) -> TurboQuantConfig:
     """A config with REAL on-path compression (track_only=False).
 
@@ -142,6 +145,9 @@ def make_config(
     ``protected_layers`` = first/last N layers kept at protected_bits; 0 disables
     layer-adaptive protection (uniform bits everywhere, matching the reference impl).
     ``key_group`` / ``pre_rope_keys``: the key-fix experiment flags (see module doc).
+    ``rotation_seed``: seed of the random rotation matrices (TurboQuantConfig.seed,
+    42 = every run so far). The teacher-forced probe (qwen_ppl.py) varies it to put
+    error bars on a deterministic pass; the audio runs vary the sampling seed instead.
     """
     return TurboQuantConfig(
         key_bits=kb,
@@ -154,6 +160,8 @@ def make_config(
         protect_prefix=protect_prefix,
         prefix_codebook=prefix_codebook,
         prefix_bits=prefix_bits,
+        seed=rotation_seed,
+        value_group=value_group,
     )
 
 
@@ -218,6 +226,7 @@ class DivergenceRecorder:
         protect_prefix: int = 0,
         prefix_codebook: str = "",
         prefix_bits: int = 0,
+        value_group: int = 0,
     ):
         self.specs = specs  # list of (key_bits, value_bits, rw)
         self.n_layers, self.pl, self.pb, self.stride = (
@@ -227,6 +236,7 @@ class DivergenceRecorder:
             stride,
         )
         self.key_group = int(key_group)
+        self.value_group = int(value_group)
         self.pre_rope = bool(pre_rope)
         # protect_prefix: -1 = the prefill length of each attention class
         # (learned on the prefill call), N > 0 = fixed; the first `prefix`
@@ -265,6 +275,7 @@ class DivergenceRecorder:
                 key_group=self.key_group,
                 prefix_codebook=self.prefix_codebook,
                 prefix_bits=self.prefix_bits,
+                value_group=self.value_group,
             )
         return self._cache[key]
 
@@ -421,6 +432,7 @@ class DivergenceRecorder:
                     rw,
                     self.pl,
                     self.key_group,
+                    self.value_group,
                     int(self.pre_rope),
                     self.protect_prefix,
                     self.prefix_codebook,
@@ -553,8 +565,9 @@ def _wav_path(
     protect_prefix=0,
     prefix_codebook="",
     prefix_bits=0,
+    value_group=0,
 ):
-    # fp16 carries no _pl/_g/_pre/_pp segment: none of them apply to uncompressed
+    # fp16 carries no _pl/_g/_vg/_pre/_pp segment: none of them apply to uncompressed
     # generation, so runs at different settings share one baseline wav.
     if kb is None:
         cfg = "fp16"
@@ -562,6 +575,8 @@ def _wav_path(
         cfg = f"K{kb}_V{vb}_rw={rw}_pl={pl}"
         if key_group:
             cfg += f"_g={key_group}"
+        if value_group:
+            cfg += f"_vg={value_group}"
         if pre_rope:
             cfg += "_pre"
         if prefix_codebook:  # replaces _pp: the prompt is quantized, not fp16
@@ -581,6 +596,7 @@ def load_done(
     protect_prefix: int = 0,
     prefix_codebook: str = "",
     prefix_bits: int = 0,
+    value_group: int = 0,
 ) -> set:
     """(group, idx) pairs already recorded in a divergence CSV (for --resume).
 
@@ -594,7 +610,7 @@ def load_done(
         return set()
     try:
         header = pd.read_csv(out_path, nrows=0).columns
-        opt = "key_group pre_rope protect_prefix prefix_codebook prefix_bits".split()
+        opt = "key_group value_group pre_rope protect_prefix prefix_codebook prefix_bits".split()
         cols = ["group", "idx", "protected_layers"] + [c for c in opt if c in header]
         df = pd.read_csv(out_path, usecols=cols)
     except ValueError as exc:
@@ -605,6 +621,10 @@ def load_done(
     df = df[df["protected_layers"] == protected_layers]
     if "key_group" in df.columns:
         df = df[df["key_group"] == key_group]
+    if "value_group" in df.columns:
+        df = df[df["value_group"] == value_group]
+    elif value_group:  # pre-flag CSV holds no value-group rows
+        return set()
     if "pre_rope" in df.columns:
         df = df[df["pre_rope"] == int(pre_rope)]
     if "protect_prefix" in df.columns:
@@ -660,6 +680,7 @@ def audio_done(
     protect_prefix=0,
     prefix_codebook="",
     prefix_bits=0,
+    value_group=0,
 ) -> bool:
     """True iff every config's wav for this sentence already exists (audio resume)."""
     return all(
@@ -679,6 +700,7 @@ def audio_done(
                 protect_prefix,
                 prefix_codebook,
                 prefix_bits,
+                value_group,
             )
         )
         for kb, vb, rw in specs
@@ -745,6 +767,7 @@ def run_experiment(model, speaker, recorder, args) -> dict:
                     args.protect_prefix,
                     args.prefix_codebook,
                     args.prefix_bits,
+                    args.value_group,
                 )
             ]
         else:
@@ -758,6 +781,7 @@ def run_experiment(model, speaker, recorder, args) -> dict:
                     args.protect_prefix,
                     args.prefix_codebook,
                     args.prefix_bits,
+                    args.value_group,
                 ),
             )
         print(f"resume: skipping {n0 - len(items)} done, running {len(items)}")
@@ -798,6 +822,7 @@ def run_experiment(model, speaker, recorder, args) -> dict:
                     args.protect_prefix,
                     args.prefix_codebook,
                     args.prefix_bits,
+                    args.value_group,
                 )
                 if resume and no_div and wav_present(wav_out):
                     continue  # this config's wav exists: fill only the missing ones
@@ -820,6 +845,7 @@ def run_experiment(model, speaker, recorder, args) -> dict:
                         args.protect_prefix,
                         args.prefix_codebook,
                         args.prefix_bits,
+                        value_group=args.value_group,
                     ),
                     seed=args.seed,
                     gen_overrides=decode_overrides(
@@ -899,6 +925,15 @@ def main() -> None:
         "Run-wide: wavs get a _g=<N> segment, rows a key_group column.",
     )
     parser.add_argument(
+        "--value-group",
+        type=int,
+        default=0,
+        help="Per-group min-max scaling of the rotated VALUES over N consecutive "
+        "tokens (the value-side counterpart of --key-group; both must be equal "
+        "when both are set). Run-wide: wavs get a _vg=<N> segment, rows a "
+        "value_group column.",
+    )
+    parser.add_argument(
         "--pre-rope-keys",
         action="store_true",
         help="Key-fix E2: quantize keys BEFORE rotary position embedding (RoPE "
@@ -966,8 +1001,10 @@ def main() -> None:
         f"protected_layers: {args.protected_layers}"
         + (" (no layer-adaptive protection)" if args.protected_layers == 0 else "")
     )
-    if args.key_group < 0:
-        raise SystemExit(f"--key-group must be >= 0, got {args.key_group}")
+    if args.key_group < 0 or args.value_group < 0:
+        raise SystemExit("--key-group and --value-group must be >= 0")
+    if args.key_group and args.value_group and args.key_group != args.value_group:
+        raise SystemExit("--key-group and --value-group must be equal when both are set")
     if args.prefix_codebook and args.protect_prefix != -1:
         raise SystemExit("--prefix-codebook requires --protect-prefix -1")
     if args.prefix_bits and not args.prefix_codebook:
@@ -977,6 +1014,7 @@ def main() -> None:
     print(
         f"key-fix: key_group={args.key_group} "
         f"({'group min-max key scaling' if args.key_group else 'fixed codebook'}), "
+        f"value_group={args.value_group}, "
         f"pre_rope_keys={args.pre_rope_keys}, protect_prefix={args.protect_prefix}, "
         f"prefix_codebook={args.prefix_codebook!r}, prefix_bits={args.prefix_bits}"
     )
@@ -1000,6 +1038,7 @@ def main() -> None:
         protect_prefix=args.protect_prefix,
         prefix_codebook=args.prefix_codebook,
         prefix_bits=args.prefix_bits,
+        value_group=args.value_group,
     )
 
     if args.no_divergence:  # audio-only: no eager-forcing, no patch, no recording

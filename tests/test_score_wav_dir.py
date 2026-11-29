@@ -213,3 +213,6 @@ def test_score_parses_pq_segment():
     assert pwn(f"{base}_g=32_pre_pq=k3.wav")["config"] == "K2V2@0+g32+pre+pk3"
     assert pwn(f"{base}_pq=m3.wav")["config"] == "K2V2@0+pm3"
     assert pwn(f"{base}_g=32_pp=prompt.wav")["config"] == "K2V2@0+g32+pp"
+    # value-side group scaling segment (pm4vg cell)
+    assert pwn(f"{base}_g=32_vg=32_pre_pq=m4.wav")["config"] == "K2V2@0+g32+vg32+pre+pm4"
+    assert pwn(f"{base}_vg=32.wav")["config"] == "K2V2@0+vg32"
