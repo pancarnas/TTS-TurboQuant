@@ -292,6 +292,90 @@ Absolute PPL is not comparable with the VALL-E numbers (different tokenizer,
 2048 symbols at 12 Hz against 1024 at 75 Hz); read the deltas across configs
 within each model.
 
+## Results, teacher-forced PPL, 195 sentences, three cells (2026-11-29)
+
+Run on the L4 in one job (`16_qwen_ppl.sh`, nine configs per cell), about
+2 h for pm4 and 3 h each for g32pre and g32pp. 1950 rows per cell, 195
+sentences, 51 to 112 true frames each (mean 78.7). The fp16 rows are
+bit-identical across the three cells, so the pass is deterministic. Files
+on the laptop: `results/mos/results/qwen_ppl_<cell>.csv` and the logs.
+
+Per-config means (`ppl` is the mean of per-sentence perplexities; `kl` in
+nats; `eos` is the mean log-probability of stop after the last true frame,
+fp16 -1.00, i.e. a stop probability of 0.37).
+
+pm4 (group keys, pre-RoPE, prompt at 4-bit min-max):
+
+| config | ppl | delta_nll | kl_mean | kl_p95 | top1 | eos |
+|---|---|---|---|---|---|---|
+| fp16 | 9.99 | 0 | 0 | 0 | 1.000 | -1.00 |
+| K4V4 | 10.08 | 0.010 | 0.009 | 0.032 | 0.958 | -1.07 |
+| K3V4 | 10.09 | 0.010 | 0.010 | 0.033 | 0.957 | -1.07 |
+| K2V4 | 10.14 | 0.016 | 0.017 | 0.063 | 0.947 | -1.06 |
+| K4V3 | 10.05 | 0.008 | 0.016 | 0.051 | 0.948 | -1.03 |
+| K3V3 | 10.06 | 0.009 | 0.017 | 0.052 | 0.947 | -1.02 |
+| K2V3 | 10.07 | 0.012 | 0.023 | 0.074 | 0.938 | -1.05 |
+| K4V2 | 9.91 | -0.004 | 0.049 | 0.191 | 0.909 | -1.45 |
+| K3V2 | 9.91 | -0.003 | 0.049 | 0.190 | 0.909 | -1.41 |
+| K2V2 | 9.97 | 0.003 | 0.053 | 0.211 | 0.905 | -1.41 |
+
+g32pp (group keys, prompt kept fp16) and g32pre (group keys, pre-RoPE,
+nothing protected), the two reference cells:
+
+| config | g32pp kl | g32pp top1 | g32pp eos | g32pre delta_nll | g32pre kl | g32pre top1 | g32pre eos |
+|---|---|---|---|---|---|---|---|
+| K4V4 | 0.001 | 0.994 | -1.00 | 0.008 | 0.007 | 0.966 | -1.00 |
+| K4V3 | 0.001 | 0.992 | -1.00 | 0.011 | 0.010 | 0.955 | -1.01 |
+| K4V2 | 0.003 | 0.984 | -0.98 | 0.012 | 0.036 | 0.919 | -1.27 |
+| K3V4 | 0.001 | 0.989 | -1.00 | 0.080 | 0.101 | 0.903 | -1.72 |
+| K3V3 | 0.002 | 0.988 | -1.01 | 0.081 | 0.111 | 0.898 | -1.88 |
+| K3V2 | 0.003 | 0.982 | -0.98 | 0.082 | 0.133 | 0.873 | -2.31 |
+| K2V4 | 0.015 | 0.964 | -1.01 | 3.24 | 3.87 | 0.270 | -12.7 |
+| K2V3 | 0.015 | 0.965 | -1.03 | 3.16 | 3.79 | 0.274 | -12.6 |
+| K2V2 | 0.015 | 0.965 | -1.03 | 2.92 | 3.55 | 0.291 | -13.4 |
+
+(g32pp delta_nll is 0.000 to 0.011 at every config.)
+
+Reading.
+
+- Per-step damage is tiny wherever the audio was fine. pm4 and g32pp sit
+  within 0.016 nats of fp16 at every config, the same regime as the VALL-E
+  table (K2V2 there was +0.5 PPL on a base of 21, KL 0.04, top-1 0.83). The
+  V2 rows of pm4 are even at or below fp16 on NLL while losing on KL, top-1
+  and the stop decision, so PPL alone would not show the problem.
+- The prompt carries the collapse. g32pre at K2 is destroyed under teacher
+  forcing (PPL 870 to 1200, top-1 0.27, stop log-prob -13), which is the
+  195/195 audio collapse seen from the model's distribution; K3 costs 0.08
+  nats and K4 0.01. Protect the prompt (g32pp) and K2 costs 0.015 nats of
+  KL. That matches the audio ordering g32pre K2V2 195/195, pm4 K2V2 7/195,
+  g32pp K2V2 2/195.
+- Which bits matter depends on the prompt. With the prompt exact (g32pp) the
+  residual sensitivity is key bits (K2 0.015, K3 0.003, K4 0.001 KL) and value
+  bits are nearly free. With the prompt at 4-bit min-max (pm4) key bits stop
+  mattering (K2 and K4 differ by rounding) and value bits take over, with V2
+  at KL 0.05, top-1 0.905 and the stop log-prob down to -1.41 (stop
+  probability 0.24 against 0.37 for fp16). The 2-bit value error that is
+  harmless on an exact prompt costs twenty times more on a 4-bit prompt. The
+  interaction is not understood yet; a plausible mechanism is that prompt
+  noise flattens the attention onto the prompt and shifts weight to the
+  generated positions, where the value error then enters.
+- The stop decision is the V2 signature. In pm4 every V2 config lowers the
+  stop log-probability after the last true frame by 0.4 nats while V3 and V4
+  stay within 0.07 of fp16. That is the end-of-sentence stutter-loop
+  mechanism of the audio run, measured without any free running.
+- Teacher forcing does not single out the collapsed sentences
+  (`tools/qwen_ppl_vs_collapse.py --cell pm4 --results-dir results/mos/results --idx-file results/mos/docs/qwen_mos_idx_list.txt`).
+  Across the 21 collapsed (sentence, config) pairs of pm4 the mean KL is
+  higher (0.075 against 0.026) but that is carried by three sentences
+  (4, 748 and 320, KL 0.31, 0.20 and 0.14, the top 1 % of their config);
+  the others rank anywhere, and the stop log-probability of a collapsed
+  sentence is as often above the config median as below (sentence 58 at
+  K3V2 collapses with CER 3.95 and a teacher-forced stop log-prob of 0.00).
+  So the per-step damage shifts the whole distribution a little and the
+  collapse is what free running makes of that shift, the same conclusion as
+  the VALL-E chapter. The two fp16 artifacts (131, 273) are fp16-level here
+  too (PPL 9.6 and 4.9), confirming they are scoring artifacts.
+
 ## Results, MOS objective run, 195 sentences, 39 speakers (2026-11-24)
 
 Audio only, seed 0, `docs/qwen_mos_idx_list.txt`. Collapse = CER > 0.5.

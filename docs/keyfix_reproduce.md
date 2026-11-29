@@ -141,8 +141,14 @@ Laptop: `mkdir -p results/mos && tar xzf mos_scores.tgz -C results/mos`.
 
 ## 7. Teacher-forced PPL (195 sentences, pm4 / g32pre / g32pp)
 
-Not yet run. Protocol and expected smoke output in
-`docs/keyfix_experiment.md`, section "Teacher-forced PPL".
+Run 2026-11-29 (about 8 GPU h for the three cells, nine configs each).
+Protocol, smoke output and the full results tables in
+`docs/keyfix_experiment.md`, sections "Teacher-forced PPL" and "Results,
+teacher-forced PPL". Expected per-config means (`kl_mean` nats / `top1_agree`
+/ `eos_logp`): pm4 K3V3 0.017 / 0.947 / -1.02, pm4 K2V2 0.053 / 0.905 /
+-1.41; g32pp K2V2 0.015 / 0.965 / -1.03; g32pre K2V2 3.55 / 0.29 / -13.4;
+fp16 0 / 1 / -1.00 with mean PPL 9.99. The fp16 rows are deterministic and
+identical across cells.
 
 ```bash
 IDXFILE= MAXPG=2 CELLS=pm4 CFGS=K3V3@0 bash scripts/gpu/16_qwen_ppl.sh   # smoke, then rm -f results/qwen_ppl_pm4.csv
@@ -150,7 +156,8 @@ nohup bash scripts/gpu/16_qwen_ppl.sh > logs/qwen_ppl_all.log 2>&1 &
 ```
 
 Outputs `results/qwen_ppl_<cell>.csv` (resume per group, idx, config). Laptop:
-`results/mos/results/`.
+`results/mos/results/` (from `qwen_ppl.tgz`, 177 KB). Collapse cross-check:
+`python tools/qwen_ppl_vs_collapse.py --cell pm4 --results-dir results/mos/results --idx-file results/mos/docs/qwen_mos_idx_list.txt`.
 
 ## 8. Where things live on the laptop (git-ignored)
 
@@ -159,8 +166,7 @@ Outputs `results/qwen_ppl_<cell>.csv` (resume per group, idx, config). Laptop:
 
 ## 9. Not yet run
 
-The teacher-forced PPL run (section 7); seeds 1-2 for any cell
-(`SEEDS="1 2"`); the listening study build
+Seeds 1-2 for any cell (`SEEDS="1 2"`); the listening study build
 (`docs/superpowers/specs/2026-11-24-qwen-mos-sentence-set-design.md`);
 an optional higher-precision prompt cell (`--prefix-bits 6`) to price the
 0.014 speaker-similarity gap to the fp16 prompt.

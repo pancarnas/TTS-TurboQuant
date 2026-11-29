@@ -116,11 +116,16 @@ under `models/Qwen3-TTS/benchmarks/outputs/keyfix_<cell>/`.
    and summariser already handle fixed N. Also a matched-budget control: plain
    K4V2 and K4V4 at rw=0 from the main grid, so the thesis can say what
    ~4-5 effective key bits buy without the mechanism.
-2d. Teacher-forced PPL (code ready 2026-11-28, not yet run):
-   `scripts/gpu/16_qwen_ppl.sh` gives pm4 / g32pre / g32pp the VALL-E table
-   (PPL, top-1, KL per config, plus `eos_logp`) on the 195 MOS sentences.
-   Smoke first, then the full run, about 2 GPU h per cell; see
-   `docs/keyfix_experiment.md`, "Teacher-forced PPL".
+2d. Teacher-forced PPL: DONE 2026-11-29 (`scripts/gpu/16_qwen_ppl.sh`,
+   pm4 / g32pre / g32pp, nine configs, 195 MOS sentences; tables and reading
+   in `docs/keyfix_experiment.md`, "Results, teacher-forced PPL"). Headline:
+   per-step damage is tiny wherever the audio was fine (pm4 within 0.016
+   nats of fp16 at every config); the prompt carries the collapse (g32pre K2
+   PPL 870+, top-1 0.27); with a 4-bit prompt value bits take over from key
+   bits and V2 lowers the stop log-prob by 0.4 nats (the stutter-loop
+   signature); teacher forcing does not single out the collapsed sentences.
+   Open question: why 2-bit values cost twenty times more on the 4-bit
+   prompt (pm4) than on the exact prompt (g32pp).
 3. Query-aware key rotation (the 2-bit candidate, from OSCAR arXiv:2605.17757
    and NOVA-KV arXiv:2608.04074): calibrate the query second moment per
    (layer, KV head) on ~20 sentences, rotate keys into its eigenbasis instead
