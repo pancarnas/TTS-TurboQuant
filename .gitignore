@@ -98,3 +98,11 @@ docs/limitations.md
 # local-only planning docs (keep off the remote)
 docs/mos_full_factorial_experiment.md
 docs/presentation_plan.md
+
+# thesis (local-only; submitted via Overleaf/Learn — never push)
+thesis/
+thesis_amt_vildan_tts/
+thesis_amt_vildan_tts.zip
+thesis_overleaf.zip
+THESIS.md
+docs/thesis_audit_findings.md
