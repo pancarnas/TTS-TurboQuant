@@ -1,0 +1,103 @@
+% Conference paper draft — abstract + introduction (plain-English version for
+% supervisor review; tighten wording after feedback).
+% Target style: ICASSP / Interspeech 4-page (adapt \documentclass to the venue kit).
+% Numbers sourced from the 39-speaker campaign (results/final_39speaker/) and the
+% 93-listener MOS study (mos_results.md). Keep them in sync if results are re-run.
+
+\title{Compression Trade-offs of KV-Cache Quantization\\
+for Efficient Text-to-Speech}
+
+% \author{...}
+
+\begin{abstract}
+An autoregressive text-to-speech model generates audio one token at a time.
+To do this, it stores all previous tokens in a key-value (KV) cache. This
+cache grows with every token, and for long audio it needs more memory than
+the model itself. Storing the cache with fewer bits saves this memory, but at
+some point it must cost quality. This paper maps that trade-off. We apply one
+calibration-free quantization method, without any changes, to two very
+different systems, VALL-E-X (multi-head attention, 75 tokens per second) and
+Qwen3-TTS (grouped-query attention, 12.5 tokens per second), and sweep key
+and value precision down to 2 bits. The trade-off turns out to have clear
+steps rather than a smooth slope. At 4 bits, the cache shrinks by 3.8 times
+at no cost. Neither transcription tests nor 93 human listeners could tell
+the result from full precision. At 3 bits, paired transcription tests detect
+a small difference, but listeners still cannot, and with simple byte packing
+3 bits saves no memory over 4, so 4 bits is the better choice in practice. At
+2 bits, the wording degrades while the speaker's voice survives, a failure
+listeners penalize only mildly. Key bits cost more quality than value bits at
+every point, because keys decide where the model looks and their errors
+compound over the generation loop. The trade-off is also model-dependent in a
+way reconstruction error does not predict. At the same bit-width, both
+models' caches are damaged by the same amount, yet VALL-E-X still speaks
+clearly where Qwen3-TTS fails on most sentences, so the operating points
+reported by a quantizer cannot be reused across architectures without
+re-testing.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Autoregressive Transformers are now a standard design for text-to-speech
+(TTS). The decoder predicts audio tokens one at a time, and it looks back at
+everything it has generated through a key-value (KV) cache. The cache grows
+with every token, and speech makes this expensive. A codec that produces 75
+tokens per second turns one minute of audio into thousands of cached
+positions. In production systems, the cache, not the model weights, is often
+the largest memory cost. The most direct fix is to store the cached keys and
+values with fewer bits.
+
+For large language models, this kind of compression is well studied. Recent
+methods report almost no quality loss at 4 bits, and some work below that.
+Calibration-free methods based on random rotations and optimal scalar
+quantization even guarantee a bounded error for every stored vector, on any
+data. However, these guarantees say nothing about the model that uses the
+cache. An autoregressive decoder reads the compressed cache at every step,
+samples a token, adds it, and reads again. Thousands of small errors are fed
+back into the loop that created them. Whether this loop stays stable is not
+something the quantizer can control. TTS is a good place to test this,
+because its sequences are long and its failures are easy to hear.
+
+This paper asks how much KV-cache compression autoregressive TTS can
+tolerate before the speech breaks, and what mechanism sets that limit. We
+take TurboQuant, a calibration-free quantizer with a data-independent error
+bound, and apply the identical implementation to two systems that differ as
+much as possible. VALL-E-X spreads acoustic information across many tokens
+(75 per second) and uses standard multi-head attention (MHA). Qwen3-TTS
+packs it into few tokens (12.5 per second) and uses grouped-query attention
+(GQA). Because the quantizer needs no tuning, any difference in behavior
+comes from the models, not from the method. We sweep key and value precision
+over $\{4,3,2\}$ bits with three residual-window sizes. We measure
+intelligibility with Whisper transcription, speaker similarity with WavLM,
+per-step damage with teacher-forced perplexity, and per-layer attention
+divergence inside the decoders. We confirm the endpoint with a listening
+study with 93 participants.
+
+Our findings separate the fate of the cache from the fate of the speech.
+First, at the same bit-width the stored vectors of both models are
+reconstructed with almost identical accuracy, agreeing to two or three
+decimal places. Yet VALL-E-X stays intelligible down to 2-bit keys, while
+Qwen3-TTS fails on 54 to 100 percent of sentences at settings the other
+model handles easily. The compression limit is set by the model, not by the
+reconstruction error. Second, the damage is cumulative. Teacher-forced
+perplexity barely moves even at the most aggressive setting, but the word
+error rate of free generation doubles. Single predictions survive; the
+generation loop is what fails. Per-layer measurements show why the models
+differ. GQA concentrates the growing attention error in a few layers, while
+MHA spreads it across the whole network, so one system breaks where the
+other only bends. Third, keys are the bottleneck. Errors in values change
+what attention returns, but errors in keys change where attention looks, and
+only the second kind compounds. Key precision dominates the quality frontier
+at every operating point. Finally, the practical margin is wide. On the
+robust model, 4-bit keys and values cut the cache memory by 3.8 times with
+no measurable loss. The 3-bit settings can be detected by paired
+transcription tests but not by human listeners. Even at the 2-bit floor the
+speaker's voice is preserved while the wording degrades, and listeners
+penalize this failure only mildly.
+
+Beyond the specific numbers, the result is a warning for cache compression
+in general. Reconstruction accuracy, the number that quantizers optimize and
+report, does not predict whether the end task survives. Two models with the
+same cache fidelity sit on opposite sides of the cliff. Compression limits
+must be established per model, and evaluations that stop at per-vector error
+or teacher-forced perplexity will miss the failure mode that matters.

@@ -1,0 +1,822 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+%Template version as of 6/27/2024
+\usepackage{xcolor}
+\usepackage[normalem]{ulem}
+
+% --- DRAFT MODE (Comment these out when ready for final version) ---
+\newcommand{\deleted}[1]{\textcolor{red}{\sout{#1}}}
+\newcommand{\added}[1]{\textcolor{blue}{#1}}
+
+% --- FINAL MODE (Hides \deleted and shows \added in normal black text) ---
+% \newcommand{\deleted}[1]{}
+% \newcommand{\added}[1]{#1}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{booktabs}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\begin{document}
+
+\author{\IEEEauthorblockN{Vildan Huseynov}
+\IEEEauthorblockA{\textit{The University of Edinburgh} \\
+v.huseynov@sms.ed.ac.uk}
+\and
+\IEEEauthorblockN{Marco Marchini}
+\IEEEauthorblockA{\textit{Spotify} \\
+mmarchini@spotify.com}
+}
+\title{Compression Trade-offs of KV-Cache Quantization\\
+for Efficient Text-to-Speech}
+\maketitle
+
+\begin{abstract}
+Autoregressive text-to-speech (TTS) models maintain a key-value
+(KV) cache that grows with each token generated. At serving batch sizes,
+this cache dominates the decoder's memory overhead during inference.
+While the impact of quantizing the KV cache has been thoroughly studied
+in text LLMs, its impact on the quality of generated audio has not been
+investigated. We explore how much TurboQuant, a calibration-free
+rotation-based quantizer, can compress the KV cache of zero-shot TTS
+models before there is degradation in the output. On the VALL-E-X model
+we reduce the precision of the cached keys and values to as low as 2 bits
+and measure the impact of this compression on the intelligibility,
+speaker identity and naturalness of the output. We find that audio
+quality degrades gradually, with intelligibility being most affected; the
+speaker's voice and the naturalness ratings remain high even at the
+strongest compression. Using teacher-forced probing we find that this
+degradation is caused by error accumulation throughout the generation
+process. \deleted{The same quantizer, storing the cache with the same fidelity,
+breaks a second TTS model, so the maximum safe compression level depends
+on the model reading the cache and not only on how well it is stored.}
+\added{The same quantizer, storing the cache with the same fidelity,
+breaks a second model, Qwen3-TTS. We trace the failure to the keys. Inside
+short windows they cover a much smaller range than the codebook expects,
+and the few prompt keys carry most of the attention. Scaling the keys per
+group of 32 tokens and storing the prompt keys with a 4-bit range codebook
+brings Qwen3-TTS back to full-precision intelligibility at 3 to 4 key
+bits. The safe compression level therefore depends on the model reading
+the cache, not only on how well it is stored.}
+\end{abstract}
+
+
+% \begin{IEEEkeywords}
+% component, formatting, style, styling, insert.
+% \end{IEEEkeywords}
+
+\section{Introduction}
+\deleted{Autoregressive Transformers are now a standard design for
+text-to-speech (TTS) including VALLE family, Qwen, CozyVoice. The decoder
+predicts audio tokens one at a time, and it looks back at everything it
+has generated through a key-value (KV) cache. The cache grows with every
+token, and speech makes this expensive. A codec that produces 75 tokens
+per second turns one minute of audio into thousands of cached positions.
+In production systems, the cache, not the model weights, is often the
+largest memory cost. The most direct fix is to store the cached keys and
+values with fewer bits.}
+\added{Autoregressive text-to-speech (TTS) models such as the VALL-E
+family~\cite{wang2023valle,zhang2023vallex},
+Qwen3-TTS~\cite{hu2026qwen3tts} and CosyVoice~\cite{du2024cosyvoice}
+generate speech as a long sequence of discrete codec tokens. A neural
+audio codec then turns these tokens into a waveform. A word that costs a
+few text tokens costs dozens of audio tokens, around 75 per second. At
+each decoding step the model stores the keys and values of every past
+token in a KV cache. The cache grows with every token, and at serving
+batch sizes it is the largest part of the decoder's memory. The model and
+the utterance fix every term of the cache size except one, the precision
+of each stored number. We study the direct, training-free fix of keeping
+every token but storing its keys and values with fewer bits.}
+
+\added{KV-cache quantization is well studied for text LLMs, where it is
+judged by perplexity or accuracy. Speech output is different in three
+ways. Every sampled token writes its own quantized keys and values back
+into the cache, so errors feed forward through generation. The speaker
+prompt must stay intact for the whole utterance. And quality has several
+axes, intelligibility, speaker identity and naturalness, that need not
+degrade together. To our knowledge, KV-cache quantization has not been
+evaluated in autoregressive TTS.}
+
+\deleted{We apply TurboQuant, a
+calibration-free rotation-based quantizer, to zero-shot voice cloning
+with VALL-E-X, sweeping key and value precision down to 2 bits and
+measuring intelligibility, speaker identity and naturalness, the last
+with 93 human listeners. A 4-bit cache is 3.8 times smaller and listeners
+cannot separate it from full precision. At 2 bits word errors roughly
+double, yet speaker similarity and naturalness ratings stay close to the
+baseline, and teacher-forced probes trace the loss to error accumulation
+over the generation loop rather than to single steps. The same quantizer,
+storing the cache with the same fidelity, breaks a second TTS model, so
+the safe compression level depends on the model reading the cache, not
+only on how well it is stored.}
+\added{We apply TurboQuant~\cite{zandieh2025turboquant}, a
+calibration-free rotation-based quantizer, to two zero-shot TTS models.
+On VALL-E-X we sweep key and value precision down to 2 bits and measure
+intelligibility, speaker identity and naturalness, the last with 93 human
+listeners. A 4-bit cache is 3.8 times smaller and listeners cannot tell
+it from full precision. At 2 bits word errors roughly double, but speaker
+similarity and naturalness stay close to the baseline. Teacher-forced
+probes show that this loss builds up over the generation loop rather than
+in single steps. On Qwen3-TTS the same quantizer, storing the cache with
+the same fidelity, breaks every sentence. We measure why. Inside a
+32-token window its keys cover only a sixth of the range the codebook
+expects, and its short prompt draws most of the attention. We borrow the
+group scaling of OmniKVQuant~\cite{yoo2026omnikvquant}, which rescales
+the keys every 32 tokens, and add a small step of our own. The prompt is
+known before decoding starts, so we store its keys with a 4-bit range
+codebook fitted to the prompt. Together these bring Qwen3-TTS back to
+full-precision intelligibility at 3 to 4 key bits. The safe compression
+level depends on the model reading the cache, not only on how well it is
+stored.}
+% --- draft, maybe worth migrating the "Experiments and Results" into method were appropriate. 
+
+% Initial draft of Related Work + Method for Vildan's INTERSPEECH paper.
+% Method text follows the quantizer as implemented in TTS-TurboQuant
+% (turboquant/compressors_v3.py, MSECompressor + TurboQuantV3).
+% \todo{...} marks information only Vildan can supply or confirm.
+% Needs in preamble: \usepackage{xcolor}
+% \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\section{Related work}
+\label{sec:related}
+
+\textbf{Codec language models for TTS.}
+VALL-E~\cite{wang2023valle} casts zero-shot TTS as language modelling over
+discrete codec tokens: an autoregressive (AR) Transformer predicts the first
+EnCodec~\cite{defossez2022encodec} codebook, and a non-autoregressive (NAR)
+model fills in the rest. VALL-E~X~\cite{zhang2023vallex} extends this to
+cross-lingual synthesis. Recent models such as
+Qwen3-TTS~\cite{hu2026qwen3tts} lower the token rate to 12.5\,Hz.
+\added{Qwen3-TTS also changes the decoder. Its talker uses grouped-query
+attention and multimodal rotary positions, and its prompt holds the text
+and the reference audio together.}
+
+\textbf{Efficient AR TTS.}
+Speech-token sequences are long, so the cost of AR decoding and the size of
+its KV cache grow quickly with audio length. Prior work reduces this by changing the model: monotonic alignment with
+codec merging~\cite{han2024valler}, a sliding window over generated tokens
+with persistent attention to the conditioning tokens, fine-tuned with
+distillation from the full-attention model~\cite{lee2026wand}, or grouping
+codec tokens into shorter patch sequences~\cite{lee2026tldr}. All of these require training. We study a
+training-free alternative that keeps every token but stores it at lower
+precision.
+
+\textbf{KV-cache compression in LLMs.}
+\emph{Architectural} methods shrink the cache by design, such as grouped-query
+attention (GQA)~\cite{ainslie2023gqa}. \emph{Eviction} methods drop tokens,
+for example keeping attention sinks plus a recent
+window~\cite{xiao2024streamingllm}. \emph{Quantization} methods keep every
+token at lower precision. KIVI~\cite{liu2024kivi} quantizes keys per channel
+and values per token at 2 bits, with a full-precision window of recent
+tokens. KVQuant~\cite{hooper2024kvquant} adds pre-RoPE key quantization and
+non-uniform, calibrated codebooks. QJL~\cite{zandieh2024qjl} and TurboQuant~\cite{zandieh2025turboquant} avoid
+calibration by applying a random projection first. QJL keeps only the sign
+of each projected coordinate, which gives unbiased inner products at one bit.
+TurboQuant uses a random rotation instead: every coordinate then follows a
+known distribution, so a single precomputed codebook is near-optimal for any
+input. \deleted{OmniKVQuant
+applies rotation-based quantization to omni-modal LLMs with audio input,
+correcting for key drift over time, and reaches 2-bit caches on audio-visual
+understanding benchmarks.}
+\added{OmniKVQuant~\cite{yoo2026omnikvquant} applies TurboQuant to
+omni-modal LLMs with audio and video input. It finds that inside short
+windows the rotated keys cover a much smaller range than the fixed
+codebook expects, and scales them per group of 32 tokens. Its benchmarks
+fill a quantized cache with the prompt and decode one token, or a short
+caption, from it; no generated token is read back from the quantized
+cache. Speech-input LLMs have had their cache compressed for
+understanding tasks~\cite{lu2026speechkv}, and OCTOPUS~\cite{boss2026octopus}
+quantizes the cache of an autoregressive model of general audio, judged
+by signal metrics.}
+
+\textbf{Gap.} All of these quantization methods are evaluated on text output,
+by perplexity, accuracy or captioning scores\added{, or on non-speech audio}.
+Speech output differs in three
+ways. Errors feed back through generation, since every sampled token writes its
+own keys and values into the cache. A speaker prompt must stay intact for the
+whole utterance. And quality has several dimensions (intelligibility, speaker
+identity, naturalness) that need not degrade together. To our knowledge, this
+is the first evaluation of KV-cache quantization in AR TTS.
+\todo{Confirm with a proper literature search before claiming "first".}
+
+\section{Method}
+\label{sec:method}
+
+\subsection{Background: The KV Cache}
+\label{ssec:background}
+
+In the Transformer decoder, we generate tokens one at a time. In order to
+process each token at step $t$ of the pipeline, we convert the hidden
+vector to three vectors $q_t = W_Q x_t$, $k_t = W_K x_t$, and
+$v_t = W_V x_t$. We then perform attention with
+\begin{equation}
+  \operatorname{attn}(x_t) = \sum_{i \le t} \alpha_{t,i}\, v_i,
+  \qquad
+  \alpha_{t,i} =
+  \operatorname{softmax}_i\!\left(\frac{q_t^{\top} k_i}{\sqrt{d}}\right).
+  \label{eq:attention}
+\end{equation}
+We can think of keys as controlling \emph{where} the model looks and
+values as controlling \emph{what} the model sees at those positions.
+
+The keys and values are constant when looking at past tokens and so are
+calculated only once and stored. This is known as the KV cache. It uses
+$2LHdtb$ bytes per sequence, where $L$ is the number of layers, $H$ is
+the number of heads, $d$ is the head dimension, $t$ is the sequence
+length, and $b$ is the number of bytes used per number. $L$, $H$ and $d$
+are determined by the architecture, and $t$ is determined by the
+utterance. The only variable here is $b$, the precision we are storing
+at, and this is what this paper reduces.
+
+Finally, an important property to note is that during autoregressive
+generation, we also store the keys and values of all tokens that have
+been sampled. This means any error introduced during compression will be
+seen at every future step.
+
+\subsection{Quantizer}
+\label{ssec:quantizer}
+
+We use the MSE stage of TurboQuant~\cite{zandieh2025turboquant}; our
+implementation builds on its open-source PyTorch
+version~\cite{tonbi2025turboquantrepo}. Each cached
+key or value vector $\mathbf{x}\in\mathbb{R}^d$ (one per layer, head and
+token; $d=64$ in VALL-E~X) is stored as its norm and a quantized direction:
+\begin{equation}
+  \mathbf{u} = \boldsymbol{\Pi}\,\frac{\mathbf{x}}{\|\mathbf{x}\|},\qquad
+  q_i = \arg\min_{k} |u_i - c_k|,\qquad
+  \hat{\mathbf{x}} = \|\mathbf{x}\|\,\boldsymbol{\Pi}^{\top}\mathbf{c}_{\mathbf{q}},
+\end{equation}
+where $\boldsymbol{\Pi}$ is a random orthogonal matrix (QR of a Gaussian
+matrix, fixed seed) and $\{c_k\}_{k=1}^{2^b}$ is a $b$-bit Lloyd--Max codebook~\cite{lloyd1982,max1960}.
+After a random rotation, each coordinate of a unit vector follows a known Beta
+distribution, close to $\mathcal{N}(0,1/d)$ for $d\ge 64$. The codebook is
+therefore solved once, offline, and needs no calibration data. Keys and values
+use separate rotations, and each layer has its own. All heads in a layer share
+one rotation\added{, matching the original algorithm, which draws the
+rotation once at setup and reuses it for every
+vector~\cite{zandieh2025turboquant}}.
+\deleted{[TODO: Confirm: is the shared-per-layer rotation intended?]}
+
+We omit TurboQuant's second stage, a 1-bit QJL sketch of the residual that
+makes inner-product estimates unbiased. Its variance is amplified by the
+softmax, and all bits go to reconstruction instead.
+\todo{Cite or show evidence for this choice; currently it comes from community
+implementations noted in the code. [Vildan]: Am gonna look for evidence to cite otherwise need to run a couple of hours comparison experiment with or without QJL}
+
+\textbf{Configurations.} A setting K$a$V$b$@$r$ stores keys at $a$ bits and
+values at $b$ bits, and keeps the newest $r$ tokens in fp16. We sweep
+$a,b\in\{4,3,2\}$ and $r\in\{0,64,128\}$. \added{The cache entries of the
+speaker prompt are quantized like any other token, and all layers are
+quantized equally. Section~\ref{ssec:range} adds two settings for the
+keys of Qwen3-TTS.}
+\deleted{[TODO: Is the speaker prompt quantized like any other token, or
+kept in fp16? State it here. [Vildan]: Yes(i mean inp)]}
+\deleted{[TODO:Layer protection (first/last layers at 8 bits) appears in
+the code and in the commented-out frontier section: describe it here if it
+is reported. [Vildan]: Nice catch, I suggest to remove it because not too
+much results and experiments are focused on the comparison w/wo layer
+protection.].}
+
+\subsection{Key range adaptation}
+\label{ssec:range}
+
+\added{The codebook assumes that every rotated coordinate covers the same
+range. Section~\ref{ssec:qwen} shows that on Qwen3-TTS this holds over a
+whole utterance but not inside short windows. We therefore add two range
+fixes for its keys. Both are training-free and apply only to keys; values
+are stored as before.}
+
+\added{\textbf{Group scaling.} Following OmniKVQuant~\cite{yoo2026omnikvquant},
+after the rotation we take, for each coordinate, the minimum and maximum
+over a group of 32 consecutive tokens, map the group to $[0,1]$ and
+quantize on a uniform grid with $2^b$ levels. The two scalars are stored in
+fp16 next to the norms. The newest tokens that do not yet fill a group stay
+in fp16 until the group is complete. We write this setting +g32.}
+
+\added{\textbf{Prompt codebook.} The prompt, the text and the reference
+audio, is known before decoding starts, and it is short, 42 to 67 keys in
+our data. We store its keys with one min-max window per coordinate over the
+whole prompt, at 4 bits, and leave the generated keys to group scaling. We
+write this setting +pm4. We also tried a 3-bit prompt codebook (+pm3),
+levels fitted by k-means on the prompt, keeping the whole prompt in fp16
+(+pp), and quantizing the keys before the rotary embedding is applied.
+Section~\ref{ssec:qwen} reports them.}
+
+\subsection{Memory accounting}
+\label{ssec:memory}
+
+Indices are bit-packed at $\lfloor 8/b\rfloor$ per byte, and each vector also
+stores a 2-byte fp16 norm, so one vector costs
+\begin{equation}
+  B(b) = \left\lceil d \,/\, \lfloor 8/b \rfloor \right\rceil + 2 \ \text{bytes},
+\end{equation}
+against $2d$ bytes in fp16. For $d=64$ this gives $B(4)=34$ and $B(2)=18$, so
+K4V4 compresses the cache $3.8\times$, K4V2 $4.9\times$ and K2V2 $7.1\times$.
+With this packing, 3-bit indices occupy a half byte like 4-bit ones, so
+$B(3)=B(4)$. \todo{Tight 3-bit packing (8 indices in 3 bytes) would give
+$B(3)=26$ and $4.9\times$ for K3V3; either implement it or justify the
+choice. [Vildan]: TBD}
+
+\added{We also give the cost in bits per element, which lets us add the
+metadata of Section~\ref{ssec:range}. A plain $b$-bit vector costs
+$b + 16/d$ bits per element with its fp16 norm, so K2 is 2.25 bits at
+$d=64$ and 2.125 bits at $d=128$. Group scaling adds two fp16 scalars per
+coordinate per 32 tokens, one more bit per key element. The prompt
+codebook stores $P$ prompt keys at 4 bits plus two fp16 scalars per
+coordinate. With $f=P/S$ the share of prompt keys in a cache of $S$ keys,
+the key cost of +g32+pm4 is $f\,(4 + 32/P) + (1-f)(b+1)$ bits per element.
+For a 1000-key cache this is 3.1, 4.0 and 4.9 bits at $b = 2, 3, 4$. On
+short sentences the prompt share is larger and the pooled cost higher; we
+report both.}
+
+These ratios are computed from the stored format. Each token is quantized
+once when it leaves the residual window, and its dequantized reconstruction
+is written back to an fp16 buffer. Attention therefore sees exactly what a
+compressed cache would serve, so the quality effect is real, but peak GPU
+memory does not drop; realising the savings needs a fused
+dequantize-attention kernel.
+
+% References: refs.bib (verified against arXiv on 2026-11-05).
+% In the main file: \bibliographystyle{IEEEtran} and \bibliography{refs}
+
+
+% --- end draft part
+
+
+
+\section{Experimental setup}
+\label{sec:expsetup}
+\textbf{Data.} Cross-sentence zero-shot synthesis on the LibriSpeech-PC
+test-clean list~\cite{meister2023librispeechpc} (16\,kHz) of
+F5-TTS~\cite{chen2024f5tts}, which contains 1{,}127 pairs across 39
+speakers: each target sentence (4--10\,s) is synthesised from a
+2.4--4.5\,s prompt, a different utterance of the same speaker, so the
+model synthesises text it has never heard spoken.
+\deleted{For the objective evaluation we sample 5 sentences for each of
+the 39 speakers (195 sentences) and run 3 seeds;}
+\added{For the objective evaluation we take, for each of the 39 speakers,
+the first 5 sentences in list order with a target duration of 4--9\,s
+(195 sentences, deterministic), and run 3 seeds}
+and the subjective test uses a subset of 5
+speakers with 4 sentences each (20 sentences). \deleted{For the cross-model test of
+Section 6, both models synthesise the first 100 items of
+the list (a separate set covering 8 of the 39 speakers) with 3 seeds.}
+\added{Qwen3-TTS synthesises the same 195 sentences with seed 0. Its
+divergence and range measurements use the first 50 items of the list, and
+the key statistics of Section~\ref{ssec:qwen} the first 20.}
+\deleted{[TODO: How were the 5 per speaker sampled? [Vildan]:
+Deterministically picked each 5 sentences from 39 speakers where the
+duration is filtered with 4-9s.]}
+
+
+
+\textbf{Model.} VALL-E~X~\cite{zhang2023vallex} with EnCodec at 75\,Hz. The
+AR stage generates the first codebook autoregressively and the NAR stage
+fills codebooks 2--8. The AR decoder, the only stage with a KV cache, is a
+12-layer Transformer with standard multi-head attention (16 heads, $d=64$)
+in fp16. The original model was never released, so we use the community
+checkpoint of the open-source reproduction~\cite{plachtaa2023vallexrepo}
+\added{(\texttt{vallex-checkpoint.pt}; the AR decoder has about 150M
+parameters). The AR stage samples from its full distribution over 1024
+audio tokens with no top-$k$ truncation, the repository default, at
+temperature 1.0 with seeds 0--2; the NAR stage decodes greedily}.
+\deleted{[TODO: Checkpoint name, parameter count, sampling settings
+(top-$k$, temperature). [Vildan]: Can we cite here the model repo?
+https://github.com/Plachtaa/VALL-E-X. AR decoder 12 layers, 16 heads,
+$d_{\text{model}}=1024$, head dim 64. Sampling (top\_k) is disabled
+because in paper they have not mentioned any sampling method and
+criticised the beam search and in implementation of VALLE-X there is to
+1024 tokens to pick, temperature=1.0, seeds[0,1,2].]}
+
+\added{\textbf{Second model.} Qwen3-TTS~\cite{hu2026qwen3tts}
+(\texttt{Qwen3-TTS-12Hz-1.7B-Base}) generates codec tokens at 12.5\,Hz.
+Its decoder, the talker, has 28 layers with grouped-query attention
+($d=128$) and multimodal rotary positions. The prompt holds the text and
+the reference audio, 42 to 67 tokens. We decode greedily with seed 0 in
+bfloat16. The per-step code predictor attends only within one step and
+is left out of all divergence measurements.}
+
+Each setting is compared to the fp16 baseline, using the configuration
+notation K$a$V$b$@$r$ defined in Section~\ref{ssec:quantizer}. All results
+are reported with $r=0$, i.e. no full-precision window of recent tokens;
+the effect of the window is summarised in Section~\ref{ssec:ladder}.
+
+\textbf{Metrics.} Each metric covers one axis of quality: WER measures
+intelligibility, speaker similarity and SMOS measure voice identity, and
+MOS measures naturalness, so one metric does not predict another. WER from Whisper-large-v3~\cite{radford2023whisper}
+after text normalisation. Speaker similarity as the cosine between
+WavLM~\cite{chen2022wavlm} speaker embeddings \todo{against the prompt,
+the ground truth or the fp16 output: choose and state. [Vildan]: Againts fp16 output}.
+Collapse rate as the share of clips with CER\,$>$\,0.5.
+\todo{Justify the threshold. [Vildan]: if the half of the characters are incorrect its far beyong being intelligent audio or recognizable by ASR}
+\added{For Qwen3-TTS we also report CER, because a collapsed clip is
+often much longer than the sentence and its WER then exceeds 1. We call a
+collapsed clip a runaway when it lasts more than three times its fp16
+rendering.}
+To separate per-step error from accumulated error, we also run the decoder
+teacher-forced on ground-truth tokens: the model is fed the correct token
+at every step, so its own errors cannot influence the next prediction, and
+what remains is the cost of a single compressed read. We report perplexity
+over the ground-truth tokens, top-1 agreement with fp16, and the KL
+divergence between the compressed and fp16 predictive distributions, which
+also catches shifts that do not change the top token. \added{For
+Qwen3-TTS the forced stream is the codec tokens of the ground-truth
+recording after the usual prefill; the prompt itself is not scored.}
+Inside the decoder,
+we compare the two runs layer by layer through the Jensen--Shannon (JS)
+divergence of their attention distributions, which shows whether the
+compressed model is still looking at the same positions as the fp16 model,
+and in which layers it stops doing so.
+
+\section{Results}
+\subsection{Quality at each precision level}
+\label{ssec:ladder}
+
+\deleted{Table~\ref{tab:ladder} shows the overall picture. At full precision the
+model reaches a WER of 0.104, a reasonable result for zero-shot cloning with an open-source checkpoint. Compression changes this number very little.
+With 4-bit keys and values, the output cannot be told apart from the baseline. Even at 2 bits, where the WER doubles to 0.209, fewer than 2\% of
+sentences fail completely. There is no sudden drop anywhere on the ladder.
+Quality falls step by step, the differences between seeds are much smaller
+than the differences between settings, and the speaker cosine never falls
+below 0.94. The cosine between each stored vector and its fp16 original
+falls from 0.995 at 4 bits to 0.940 at 2 bits. However the speech built on these damaged vectors remains almost
+fully intelligible.}
+
+\added{Table~\ref{tab:ladder} shows the overall picture. At full precision the
+model reaches a WER of 0.104; on the full version of the same evaluation
+list, F5-TTS reports 0.024 with the same ASR \cite{chen2024f5tts}, and
+all results below are read against its own fp16 baseline. With 4-bit keys
+and values the WER moves to 0.114. At 2 bits it doubles to 0.209, fewer
+than 2\% of sentences fail completely, and the speaker cosine never falls
+below 0.94. Something to note here is that the cache is damaged
+significantly more than the speech. The cosine between each vector stored
+and its fp16 version reduces from 0.995 to 0.940 between the 4-bit and
+2-bit versions respectively}
+
+\deleted{Reconstruction error, the number that quantizers
+optimize and report, does not decide output quality on its own. We also
+tested a full-precision window of recent tokens, a standard mitigation in
+the KV-quantization literature, and it changed almost nothing: across 27
+paired comparisons, a 128-token window gave a reliable gain at exactly one
+setting (K4V2, about 4 WER points, Holm-corrected $p=0.014$). All results
+are therefore reported with no window ($r=0$). The rest of this section
+looks at where the real losses come from.}
+
+\added{Furthermore, we tried using a full precision window on
+recent tokens, as is common in the KV-quantization literature~\cite{liu2024kivi}. This had
+almost no effect, only in one setting, K4V2, did we see a reliable
+improvement using a window of 128 tokens (around 4 WER points;
+Holm-corrected $p=0.014$), out of 27 paired comparisons. Therefore, all
+results are given without using a window ($r=0$). The rest of this section
+looks at where the real loss is coming from.}
+
+\added{Table~\ref{tab:accum} switches the feedback loop off. Fed the
+correct token at every step, the 2-bit model moves its perplexity from
+21.45 to 21.96 and picks the fp16 top token in 83\% of steps. A small
+change per step becomes a doubled WER over an utterance, so the loss comes
+from errors feeding forward through generation, not from single steps.}
+
+\begin{table}[t]
+  \centering
+ \caption{Objective results on VALL-E-X, LibriSpeech-PC, 195 sentences
+$\times$ 3 seeds, all settings measured with no residual window ($r=0$).
+WER mean $\pm$ seed std; collapse = share of clips with CER $>$ 0.5 (95\%
+Wilson interval); spk = WavLM cosine to the fp16 rendering.}
+  \label{tab:ladder}
+  \begin{tabular}{lccc}
+    \toprule
+    setting & WER & collapse & spk \\
+    \midrule
+    fp16   & $0.104 \pm 0.010$ & 0.5\%~[0.2, 1.5] & --- \\
+    K4V4@0 & $0.114 \pm 0.010$ & 0.7\%~[0.3, 1.7] & 0.955 \\
+    K3V3@0 & $0.118 \pm 0.004$ & 0.5\%~[0.2, 1.5] & 0.951 \\
+    K4V2@0 & $0.147 \pm 0.014$ & 1.4\%~[0.7, 2.7] & 0.948 \\
+    K2V2@0 & $0.209 \pm 0.007$ & 1.7\%~[0.9, 3.1] & 0.946 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% \subsection{Keys matter more than values}
+% \label{ssec:mechanism}
+% N/A
+% Keys and values do not behave the same way under compression. When we lower
+% the value precision, the attention map barely changes; only the attention
+% output gets a little worse. When we lower the key precision instead, the JS
+% divergence of the attention map grows about ten times more. The reason is
+% simple. Keys decide where the model looks, values decide what it reads
+% there. If the model reads a slightly wrong value, the error stays local. If
+% it looks at the wrong place, everything after that step is affected. This
+% is why the WER in Table~\ref{tab:ladder} follows the key bits much more
+% than the value bits. The picture across layers is also calm. At 4 bits the
+% attention divergence varies by only a factor of 3.5 across the 12 decoder
+% layers, and no single layer stands out. When we lower the bits further, the
+% whole profile grows together without changing its shape. No layer turns
+% into a weak point that could start a chain reaction, and this is why the
+% quality falls gently instead of breaking.
+
+% \subsection{Small errors per step, large errors per utterance}
+% \label{ssec:accumulation}
+
+% N/A
+% Teacher forcing lets us switch the feedback loop off. We feed the model the
+% correct token at every step, so its own errors cannot reach the next
+% prediction. Measured this way, 2-bit compression looks almost free. The
+% perplexity moves from 21.45 to only 21.96, the model picks the same top
+% token as the fp16 run in 83\% of steps, and the KL divergence stays below
+% 0.05 nats. But when the model runs freely and consumes its own output, the
+% WER of the same setting doubles, from 0.104 to 0.209. A change of about two
+% percent per step becomes a change of one hundred percent per utterance,
+% roughly a fortyfold growth, and the same gap appears at every setting on
+% the ladder. So the problem is not that single predictions get worse; they
+% barely do. The problem is accumulation. Every sampled token writes its own
+% slightly wrong keys and values back into the cache, and over the thousands
+% of steps in one utterance the model keeps paying for errors that no single
+% step would notice.
+
+% \subsection{The compression frontier}
+% \label{ssec:frontier}
+% N/A
+% We compare each setting to fp16 with paired bootstrap intervals over
+% sentences. At K4V4 the interval includes zero, so we cannot measure any
+% cost at all. K3V3 sits just past zero, with a cost of about 1.5 WER
+% points, real but small. K4V2 is the first setting with a clear price, and
+% K2V2 adds roughly 10 points, caused mostly by a small group of hard
+% sentences, while a quarter of the outputs do not change at all. Two
+% settings lose for a practical reason as well. Because indices pack into
+% whole bits per byte, 3-bit storage takes the same memory as 4-bit, so the
+% 3-bit settings save nothing. Protecting the first and last layers at 8
+% bits lowers the error, but it costs memory, and every protected setting is
+% beaten by a cheaper unprotected one. The useful frontier is therefore
+% K4V4 (a 3.8$\times$ smaller cache at no measurable cost), K4V2
+% (4.9$\times$), and K2V2 (7.1$\times$). The residual window, a common trick
+% in the literature, helps less than expected. Across 27 paired comparisons
+% it gives a reliable gain at exactly one setting, K4V2, where keeping the
+% newest 128 tokens in full precision recovers about 4 WER points
+% (Holm-corrected $p=0.014$). Everywhere else the window does reduce the
+% attention shift inside the decoder, but the effect is too small to reach
+% the output. The window only pays off where there is enough spreading error
+% to contain.
+
+
+\begin{table}[t]
+  \centering
+  \caption{\deleted{Per-step damage (teacher-forced) against whole-utterance
+  damage (free-running WER) on VALL-E-X, 195 sentences. A dash marks the
+  baseline compared with itself.} \added{Per-step damage under teacher
+  forcing, 195 sentences per model. PPL on the ground-truth tokens, top-1
+  agreement with the fp16 pass and KL(fp16 $\|$ quantized) in nats, mean
+  over sentences. Qwen3-TTS uses +g32+pre+pm4; the last row stores the
+  prompt keys at 2 bits instead of the 4-bit prompt codebook.}}
+  \label{tab:accum}
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{lcccccc}
+    \toprule
+    & \multicolumn{3}{c}{VALL-E-X} & \multicolumn{3}{c}{Qwen3-TTS} \\
+    \cmidrule(lr){2-4}\cmidrule(lr){5-7}
+    setting & PPL & top-1 & KL & PPL & top-1 & KL \\
+    \midrule
+    fp16   & 21.45 & ---  & ---   & 9.99  & ---  & ---   \\
+    K4V4@0 & 21.49 & 0.96 & 0.002 & 10.08 & 0.96 & 0.009 \\
+    K3V3@0 & 21.49 & 0.93 & 0.008 & 10.06 & 0.95 & 0.017 \\
+    K4V2@0 & 21.59 & 0.88 & 0.021 & 9.91  & 0.91 & 0.049 \\
+    K2V2@0 & 21.96 & 0.83 & 0.047 & 9.97  & 0.90 & 0.053 \\
+    \midrule
+    K2V2@0, 2-bit prompt & --- & --- & --- & 868 & 0.29 & 3.55 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+
+\subsection{Qwen3-TTS: collapse, cause and repair}
+\label{ssec:qwen}
+
+\added{All results so far use a model with standard multi-head attention
+and a 75\,Hz codec. We ran the same quantizer on Qwen3-TTS, which uses
+grouped-query attention and a 12.5\,Hz codec. At full precision it is the
+better model (WER 0.023 on the 195 sentences), but with a quantized cache
+it breaks. Every one of the first 50 sentences collapses at K2V2 and at
+K3V3. The failures are runaways. The talker does not stop, and the output
+runs five to six times the fp16 length. Yet both caches are stored equally
+well. The cosine between each stored vector and its fp16 original is
+0.995, 0.983 and 0.940 at 4, 3 and 2 bits on both models, as the rotation
+theory predicts. The difference is in what the decoder does with the same
+damage.}
+
+\added{\textbf{Cause.} OmniKVQuant~\cite{yoo2026omnikvquant} reports that
+on Qwen omni models the rotated keys keep only 30\% of the variance the
+codebook expects inside a 32-token window. We computed the same statistic
+on the Qwen3-TTS talker over 20 sentences (Table~\ref{tab:drift}). Its
+keys keep 17\% and its values 32\%, against 97\% for Gaussian samples.
+Pooled over a whole utterance the keys do match the Gaussian, which is why
+the cosine above does not see the problem. The deviation has two parts.
+Each coordinate sits off-centre by about 0.8 standard deviations, and 44\%
+of its variance lies between windows rather than inside them. Prompt keys
+show the offset but do not drift; generated codec keys show both. Values
+split the same way. Prompt values are close to Gaussian (85\%) and
+generated values are not (17\%). Undoing the rotary embedding before
+quantization narrows the windows further (9\%), so RoPE is not the cause.
+Finally, the prompt matters more than its 42 to 67 keys suggest. They
+draw 23\% to 73\% of the attention mass per layer for the whole
+utterance.}
+
+\begin{table}[t]
+  \centering
+  \caption{Key and value statistics inside 32-token windows on the
+  Qwen3-TTS talker (20 sentences, all layers and heads). Retained
+  variance is the window variance over the variance the codebook expects;
+  W1 is the Wasserstein-1 distance to that Gaussian; drift is the share of
+  variance that lies between windows. The last row is OmniKVQuant's
+  figure for Qwen2.5-Omni~\cite{yoo2026omnikvquant}.}
+  \label{tab:drift}
+  \begin{tabular}{lccc}
+    \toprule
+    & retained var & W1 & drift \\
+    \midrule
+    Gaussian samples        & 96.9\% & 0.215 & 0.03 \\
+    keys, all tokens        & 16.6\% & 0.899 & 0.44 \\
+    \quad prompt tokens     & 32.1\% & 0.778 & $-0.04$ \\
+    \quad generated tokens  & 12.7\% & 0.931 & 0.49 \\
+    keys before RoPE        & 9.1\%  & 0.993 & 0.48 \\
+    values, all tokens      & 32.0\% & 0.798 & 0.45 \\
+    \quad prompt tokens     & 84.9\% & 0.360 & $-0.01$ \\
+    \quad generated tokens  & 17.3\% & 0.916 & 0.62 \\
+    \midrule
+    Qwen2.5-Omni keys~\cite{yoo2026omnikvquant} & 30.4\% & 0.778 & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\added{\textbf{Repair.} We tested the range fixes of
+Section~\ref{ssec:range} on the first 50 sentences, paired per sentence.
+Group scaling alone, the OmniKVQuant fix, cuts the attention divergence
+three times at K2V2, but every sentence still collapses; at K3V3 collapse
+drops from 100\% to 28\%. Keeping the prompt in fp16 alone also fails at
+K2V2 and halves K3V3 (58\%). The two together rescue K2V2 completely (0 of
+50, CER 0.003, speaker cosine 0.992, the fp16 level). They repair
+different keys. The prompt keys carry the attention and are offset but
+static, while the generated keys drift. The price is 5.4 pooled key bits on
+these sentences, 3.7 at 1000 keys. The prompt codebook is cheaper. At 3
+bits it leaves 36\% collapse. At 4 bits one sentence of 50 collapses (CER
+0.034, speaker cosine 0.954) at 3.3 key bits, and K3V3 is clean (0 of 50,
+CER 0.007) at 4.1 bits. Levels fitted by k-means on the prompt give a
+lower reconstruction error than the 3-bit min-max codebook and still
+collapse every sentence. What the prompt keys need is range coverage, not
+level shape.}
+
+\added{\textbf{Full list.} Table~\ref{tab:qwen} shows the repaired
+settings on the 195 sentences. With the 4-bit prompt codebook and group
+scaling, K3V3, K3V4 and K4V4 match fp16. The paired WER difference
+includes zero, one sentence collapses against two for fp16, and the
+speaker cosine is 0.97. K2V3 matches as well. K2V2 and K3V2 still cost 5
+to 8 WER points and 7 to 9 runaways. Once the keys are repaired, 2-bit
+values set the limit, which fits the value drift on generated tokens in
+Table~\ref{tab:drift}. On Qwen3-TTS the usable settings are therefore
+K2V3 and K3V3 with the prompt codebook, about 3.5 to 4 key bits and 3
+value bits, where without the repair no setting below fp16 was usable.}
+
+\added{\textbf{Per-step damage.} Table~\ref{tab:accum} repeats the
+teacher-forced probe on Qwen3-TTS with the repaired cache. The per-step
+damage is small. At K2V2 the model keeps the fp16 top token in 90\% of
+steps and its perplexity does not move, yet its free-running WER is three
+times fp16. So here too the loss builds up through generation. Two more
+things stand out. With the prompt keys stored at 2 bits instead of the
+4-bit prompt codebook, the forced talker is destroyed (KL 3.5, top-1
+0.29), so the prompt keys are what carries the damage. And once the keys
+are repaired, the remaining per-step cost follows the value bits. Any
+setting with 2-bit values has a KL near 0.05, which matches the
+free-running cost of K2V2 and K3V2 in Table~\ref{tab:qwen}.}
+
+\begin{table}[t]
+  \centering
+  \caption{Qwen3-TTS on the 195 sentences, seed 0. All compressed
+  settings use +g32+pm4 unless marked. $\Delta$WER is the paired
+  difference to fp16 with a 95\% bootstrap interval; collapsed = clips
+  with CER $>$ 0.5; spk = WavLM cosine to the fp16 rendering. The key
+  cost for a 1000-key cache is 3.1, 4.0 and 4.9 bits at 2, 3 and 4 key
+  bits (Section~\ref{ssec:memory}), and 3.7 bits for the fp16 prompt.}
+  \label{tab:qwen}
+  \footnotesize
+  \setlength{\tabcolsep}{2.5pt}
+  \begin{tabular}{lccccc}
+    \toprule
+    setting & WER & $\Delta$WER [95\% CI] & CER & collapsed & spk \\
+    \midrule
+    fp16   & .023 & ---                   & .013 & 2/195 & ---  \\
+    K4V4   & .016 & $-$.007~[$-$.017, .000] & .008 & 1/195 & .977 \\
+    K3V4   & .022 & $-$.002~[$-$.011, .005] & .010 & 1/195 & .977 \\
+    K3V3   & .021 & $-$.002~[$-$.011, .006] & .010 & 1/195 & .974 \\
+    K2V3   & .034 & $+$.011~[$-$.010, .042] & .017 & 2/195 & .974 \\
+    K3V2   & .101 & $+$.078~[.026, .144]  & .078 & 9/195 & .969 \\
+    K2V2   & .069 & $+$.046~[.014, .083]  & .050 & 7/195 & .969 \\
+    K2V2 +g32+pp & .029 & $+$.009~[$-$.007, .036] & .014 & 2/195 & .991 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Listening tests}
+\label{ssec:mos}
+
+We checked the main results against human listeners. The test uses 20
+sentences (5 speakers, 4 sentences each) under six systems, the natural
+recording, fp16, K4V4@0, K4V2@0, K3V3@0, and K2V2@0. One hundred
+crowd-sourced listeners rated naturalness on a 5-point scale, and four of
+the systems were also rated for similarity to a real recording of the
+target speaker; 93 listeners passed the attention check, giving 186
+ratings per system. Table~\ref{tab:mos} shows the scores. Natural speech
+is clearly separated from all synthetic systems, whose intervals overlap
+each other. No test separates fp16 from the 3- or 4-bit settings (no $p$
+below 0.30; Kruskal--Wallis $p=0.58$), \deleted{so the small transcription gap at 3
+bits is simply not audible} \added{and 3-bit setting sounds no less natural than full precision}. The similarity scores overlap across all rated
+settings, including 2 bits, which matches the objective finding that the
+speaker cosine stays near 0.95 even on the worst clips.\deleted{In short,
+compression threatens what is said, not who says it.} \deleted{The doubled WER at 2
+bits also leaves no significant mark on the naturalness scores
+(Mann--Whitney $p=0.33$). With real speech scoring only 3.83 and each
+listener hearing just two clips per system, the test did not have the
+power to detect it, so we read this as tolerance, not contradiction.}
+\added{At 2 bits the rated clips do carry more word errors: on the 20
+test sentences the WER rises from 0.127 to 0.268 (paired difference
+$+0.14$, 95\% CI $[0.06, 0.22]$). The same listeners still rated them as
+natural as the fp16 clips: the paired MOS difference is $-0.13$ with a
+95\% CI of $[-0.30, +0.03]$, so any naturalness loss at 2 bits is smaller
+than 0.3 points, against the 1.13-point gap between fp16 and natural
+speech. The clips with twice the word errors did not sound less natural.
+\todo{}In short, compression threatens what is said, not
+who says it and not how natural it sounds.}
+
+\added{\textbf{Qwen3-TTS.} \todo{Listening test on the repaired settings
+(fp16, K3V3, K3V2 and K2V2 with +g32+pm4, K2V2 with +g32+pp) is in
+progress; add MOS and SMOS here, same design as above.}}
+\begin{table}[t]
+  \centering
+  \caption{Listening test on VALL-E-X (93 listeners, 186 ratings per
+  system), all compressed systems measured with no residual window
+  ($r=0$). \deleted{MOS and SMOS are 5-point scales with 95\% confidence
+  intervals.} \added{MOS rates naturalness and SMOS rates similarity to a
+  real recording of the target speaker, both on 5-point scales with 95\%
+  confidence intervals.} Dash = not rated.}
+  \label{tab:mos}
+  \begin{tabular}{lcc}
+    \toprule
+    system & MOS & SMOS \\
+    \midrule
+    natural & 3.83~[3.70, 3.95] & --- \\
+    fp16    & 2.69~[2.53, 2.86] & 3.01~[2.82, 3.20] \\
+    K4V4@0  & 2.74~[2.58, 2.89] & 2.87~[2.68, 3.05] \\
+    K3V3@0  & 2.79~[2.64, 2.94] & 2.99~[2.81, 3.17] \\
+    K4V2@0  & 2.53~[2.36, 2.69] & --- \\
+    K2V2@0  & 2.56~[2.39, 2.72] & 2.89~[2.70, 3.08] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% The former "Beyond one Architecture" section (100-sentence cross-model
+% table and the per-layer figure) was removed on 2026-11-28. Its content is
+% replaced by Section 5.2; the per-layer numbers it cited came from
+% divergence CSVs that mixed in code-predictor rows and were not re-derived.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+\added{We asked how far a calibration-free quantizer can shrink the KV
+cache of a zero-shot TTS model. On VALL-E-X the answer is simple. A 4-bit
+cache is 3.8 times smaller and listeners cannot tell it from full
+precision, and even at 2 bits the speaker and the naturalness survive
+while word errors double through error accumulation. On Qwen3-TTS the
+same stored fidelity collapses every sentence. The cause is not how well
+the cache is stored but what the decoder reads. Inside short windows the
+keys cover a sixth of the range the codebook expects, the prompt keys carry
+most of the attention, and errors on generated keys feed forward. Scaling
+the keys per 32 tokens and storing the prompt keys with a 4-bit range
+codebook bring Qwen3-TTS back to full-precision intelligibility at 3 to 4
+key bits and 3 value bits. The safe operating point of KV-cache
+quantization is a property of the model reading the cache, and it has to
+be measured on each model.}
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+% \begin{thebibliography}{00}
+% \bibitem{b1} G. Eason, B. Noble, and I. N. Sneddon, ``On certain integrals of Lipschitz-Hankel type involving products of Bessel functions,'' Phil. Trans. Roy. Soc. London, vol. A247, pp. 529--551, April 1955.
+% \bibitem{b2} J. Clerk Maxwell, A Treatise on Electricity and Magnetism, 3rd ed., vol. 2. Oxford: Clarendon, 1892, pp.68--73.
+% \bibitem{b3} I. S. Jacobs and C. P. Bean, ``Fine particles, thin films and exchange anisotropy,'' in Magnetism, vol. III, G. T. Rado and H. Suhl, Eds. New York: Academic, 1963, pp. 271--350.
+% \bibitem{b4} K. Elissa, ``Title of paper if known,'' unpublished.
+% \bibitem{b5} R. Nicole, ``Title of paper with only first word capitalized,'' J. Name Stand. Abbrev., in press.
+% \bibitem{b6} Y. Yorozu, M. Hirano, K. Oka, and Y. Tagawa, ``Electron spectroscopy studies on magneto-optical media and plastic substrate interface,'' IEEE Transl. J. Magn. Japan, vol. 2, pp. 740--741, August 1987 [Digests 9th Annual Conf. Magnetics Japan, p. 301, 1982].
+% \bibitem{b7} M. Young, The Technical Writer's Handbook. Mill Valley, CA: University Science, 1989.
+% \bibitem{b8} D. P. Kingma and M. Welling, ``Auto-encoding variational Bayes,'' 2013, arXiv:1312.6114. [Online]. Available: https://arxiv.org/abs/1312.6114
+% \bibitem{b9} S. Liu, ``Wi-Fi Energy Detection Testbed (12MTC),'' 2023, gitHub repository. [Online]. Available: https://github.com/liustone99/Wi-Fi-Energy-Detection-Testbed-12MTC
+% \bibitem{b10} ``Treatment episode data set: discharges (TEDS-D): concatenated, 2006 to 2009.'' U.S. Department of Health and Human Services, Substance Abuse and Mental Health Services Administration, Office of Applied Studies, August, 2013, DOI:10.3886/ICPSR30122.v2
+% \bibitem{b11} K. Eves and J. Valasek, ``Adaptive control for singularly perturbed systems examples,'' Code Ocean, Aug. 2023. [Online]. Available: https://codeocean.com/capsule/4989235/tree
+% \end{thebibliography}
+
+\end{document}
