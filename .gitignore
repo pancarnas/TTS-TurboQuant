@@ -98,3 +98,5 @@ docs/limitations.md
 # local-only planning docs (keep off the remote)
 docs/mos_full_factorial_experiment.md
 docs/presentation_plan.md
+!docs/mos_qwen_clips/
+!docs/mos_qwen_clips/*.wav
