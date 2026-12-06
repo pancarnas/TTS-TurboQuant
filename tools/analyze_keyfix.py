@@ -53,6 +53,11 @@ def load(root):
         if not os.path.exists(p):
             continue
         s = pd.read_csv(p)
+        # The scores files also carry the 195-sentence MOS rows and seeds 1-2;
+        # this analysis pairs the 50-sentence divergence set at seed 0 only.
+        if "seed" in s.columns:
+            s = s[s["seed"].fillna(0).astype(int) == 0]
+        s = s[s["idx"] < 50]
         s["base"] = s["config"].str.split("+").str[0]
         s["collapse"] = (s["cer"] > 0.5).astype(int)
         scores[c] = s
