@@ -24,7 +24,10 @@ import pandas as pd
 
 SCORES_GLOB = "results/box/TTS-TurboQuant/results/qwen_keyfix_*_scores.csv"
 WAV_DIRS = ["results/mos/collapse_wavs", "presentation_samples/qwen",
-            "models/Qwen3-TTS/benchmarks/outputs"]
+            "models/Qwen3-TTS/benchmarks/outputs", "failures_small"]
+# clips pulled from the box may be transcoded (tools/pack_failures.py), so
+# files are matched on the filename stem, any of these extensions
+AUDIO_EXTS = (".wav", ".ogg", ".opus", ".mp3", ".flac")
 # tab-separated: ref id, ref dur, ref text, target id, target dur, target text;
 # a scores row's idx is the 0-based line number here
 SENTS = {"librispeech_pc":
@@ -34,11 +37,18 @@ SENTS = {"librispeech_pc":
 BOX_PREFIX = "models/Qwen3-TTS/benchmarks/outputs"
 
 
+def _stem(name: str) -> str:
+    return os.path.splitext(os.path.basename(name))[0]
+
+
 def wav_index(dirs):
+    """stem -> path; earlier dirs and the listing order above win, so an
+    original wav outranks a transcoded copy."""
     idx = {}
     for d in dirs:
-        for p in glob.glob(os.path.join(d, "**", "*.wav"), recursive=True):
-            idx.setdefault(os.path.basename(p), p)
+        for ext in AUDIO_EXTS:
+            for p in glob.glob(os.path.join(d, "**", "*" + ext), recursive=True):
+                idx.setdefault(_stem(p), p)
     return idx
 
 
@@ -66,7 +76,7 @@ def load_texts():
 
 def row_html(r, wavs, rel, fp16_local, texts):
     def player(name):
-        p = wavs.get(name)
+        p = wavs.get(_stem(name)) if name else None
         if not p:
             return "<em>on the box</em>"
         return f'<audio controls preload="none" src="{html.escape(os.path.relpath(p, rel))}"></audio>'
@@ -98,13 +108,13 @@ def main():
     # quantized clips already local, whatever their WER (same sentence across
     # configs makes an A/B set), joined with the high-WER selection
     local_q = allrows[(allrows["config"] != "fp16")
-                      & allrows["wav"].isin(wavs)]
+                      & allrows["wav"].map(lambda w: _stem(w) in wavs)]
     rows = pd.concat([hi, local_q]).drop_duplicates(subset=["cell", "wav"])
 
     # fp16 counterpart per (cell, group, idx, seed)
     fp = allrows[allrows["config"] == "fp16"]
     fp16_local = {(r.cell, r.group, r.idx, r.seed): r.wav
-                  for r in fp.itertuples() if r.wav in wavs}
+                  for r in fp.itertuples() if _stem(r.wav) in wavs}
 
     rel = os.path.dirname(args.out) or "."
     parts = ["<!DOCTYPE html><html><head><meta charset='utf-8'>"
@@ -123,16 +133,20 @@ def main():
              "the box yet say so; the pull list sits next to this file.</p>"]
 
     missing = []
-    for cell in sorted(rows["cell"].unique()):
+    rows = rows.assign(_local=rows["wav"].map(lambda w: _stem(w) in wavs))
+    # cells with playable clips first, most-playable on top
+    cell_order = sorted(rows["cell"].unique(),
+                        key=lambda c: (-int(rows[rows["cell"] == c]["_local"].sum()), c))
+    for cell in cell_order:
         g = rows[rows["cell"] == cell].sort_values("wer", ascending=False)
-        n_local = g["wav"].isin(wavs).sum()
+        n_local = int(g["_local"].sum())
         parts.append(f"<h2>{cell} &mdash; {len(g)} clips, {n_local} local</h2>")
         parts.append("<table><tr><th>config</th><th>WER</th><th>CER</th>"
                      "<th>dur</th><th>spk</th><th>clip</th><th>fp16</th>"
                      "<th>text / heard</th></tr>")
         for _, r in g.iterrows():
             parts.append(row_html(r, wavs, rel, fp16_local, texts))
-            if r["wav"] not in wavs:
+            if _stem(r["wav"]) not in wavs:
                 missing.append(f"{BOX_PREFIX}/keyfix_{cell}/{r['wav']}")
         parts.append("</table>")
     parts.append("</body></html>")
