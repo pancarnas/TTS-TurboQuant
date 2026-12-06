@@ -1,4 +1,21 @@
-"""Prepare a MOS + SMOS listening-test clip set (VALL-E KV-quant) for Qualtrics.
+"""Prepare a MOS + SMOS listening-test clip set (KV-quant) for Qualtrics.
+
+Works for both models. VALL-E clips are found by the historical filename
+pattern; for Qwen (or any newer run) pass the keyfix score CSVs, whose ``wav``
+column names each clip, plus the output dirs they live in:
+
+  python tools/prepare_mos_study.py --with-similarity \
+      --systems "natural,fp16,K4V4@0+g32+pre+pm4,K3V3@0+g32+pre+pm4,K2V2@0+g32+pre+pm4,K2V2@0+g32+vg32+pre+pm4" \
+      --scores results/qwen_keyfix_pm4_scores.csv results/qwen_keyfix_pm4vg_scores.csv \
+      --audio-dir models/Qwen3-TTS/benchmarks/outputs/keyfix_pm4 \
+                  models/Qwen3-TTS/benchmarks/outputs/keyfix_pm4vg \
+      --strata "0:0.02:12,0.02:0.1:5,0.1:0.35:3" \
+      --max-speakers 5 --max-per-speaker 4 --blocks 10 \
+      --data-dir data --out mos_study_qwen
+
+``--plan-only`` runs the sentence selection from the score CSVs alone (no
+torch, no audio on disk) and writes manifest_plan.csv, so the design can be
+checked on a laptop before running the real build where the wavs live.
 
 Selects clean librispeech_pc sentences and, for each, gathers the 6 systems
 (natural ground-truth + fp16 + K4V4@0 + K4V2@0 + K3V3@0 + K2V2@0). With
@@ -49,12 +66,10 @@ from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import librosa  # noqa: E402
-import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
-import soundfile as sf  # noqa: E402
 
-from turboquant.eval_sentences import iter_eval_items  # noqa: E402
+# librosa / numpy / soundfile / turboquant are imported lazily so that
+# --plan-only runs without torch or audio libraries.
 
 GROUP = "librispeech_pc"
 SYSTEMS = ["natural", "fp16", "K4V4@0", "K4V2@0", "K3V3@0", "K2V2@0"]
@@ -63,7 +78,9 @@ TARGET_RMS_DBFS = -20.0
 SEED = 0  # RNG seed for the (deterministic) clip-order shuffle
 
 
-def _rms_normalize(wav: np.ndarray) -> np.ndarray:
+def _rms_normalize(wav):
+    import numpy as np
+
     wav = np.asarray(wav, dtype=np.float64)
     if wav.ndim > 1:
         wav = wav.mean(axis=1)
@@ -75,15 +92,28 @@ def _rms_normalize(wav: np.ndarray) -> np.ndarray:
     return wav
 
 
-def _gen_path(audio_dir: str, idx: int, config: str) -> str:
-    return os.path.join(audio_dir,
-                        f"vallex_{GROUP}_{idx}_sampling_s0_{config}.wav")
-
-
-def _load24k(path: str, max_sec: float | None = None) -> np.ndarray:
+def _load24k(path: str, max_sec: float | None = None):
     """Load any wav/flac as mono 24 kHz float (librosa resamples as needed)."""
+    import librosa
+
     wav, _ = librosa.load(path, sr=TARGET_SR, mono=True, duration=max_sec)
     return wav
+
+
+def _parse_lst_speakers_texts(data_dir: str) -> list[tuple[str, str]]:
+    """(speaker, target text) per idx straight from the .lst, mirroring
+    parse_librispeech_pc_lst (TAB split, skip <6-field lines) so the
+    enumeration matches iter_eval_items. Used by --plan-only (torch-free)."""
+    path = os.path.join(data_dir, GROUP,
+                        "librispeech_pc_test_clean_cross_sentence.lst")
+    out = []
+    with open(path, encoding="utf-8") as fh:
+        for raw in fh:
+            parts = raw.rstrip("\n").split("\t")
+            if len(parts) < 6:
+                continue
+            out.append((parts[3].strip().split("-")[0], parts[5].strip()))
+    return out
 
 
 DEFAULT_STRATA = [(0.0, 0.05, 15), (0.05, 0.15, 10), (0.15, 0.30, 5)]
@@ -101,7 +131,7 @@ def _parse_strata(spec: str) -> list[tuple[float, float, int]]:
     return bands
 
 
-def _select_sentences(scores: str, n: int, exclude: set[int], complete,
+def _select_sentences(scores: pd.DataFrame, n: int, exclude: set[int], complete,
                       speaker_of=None, unique_speakers: bool = False,
                       max_per_speaker: int | None = None,
                       max_speakers: int | None = None,
@@ -119,7 +149,7 @@ def _select_sentences(scores: str, n: int, exclude: set[int], complete,
     Returns (idxs, band_of) where band_of maps idx -> "lo-hi" band label ("" in the
     cleanest-first fallback) so the caller can record it in the manifest.
     """
-    d = pd.read_csv(scores)
+    d = scores
     fp = d[(d["group"] == GROUP) & (d["config"].astype(str).str.lower() == "fp16")]
     fp = fp[(fp["dur_s"] >= 4.0) & (fp["dur_s"] <= 9.0)]
     metric = stratify_by if stratify_by in ("wer", "cer") else "cer"
@@ -192,9 +222,24 @@ def _select_sentences(scores: str, n: int, exclude: set[int], complete,
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--scores", default="results/grid_cl_pl0_scores.csv")
-    ap.add_argument("--audio-dir",
-                    default="models/VALL-E-X/benchmarks/outputs/grid_cl_pl0")
+    ap.add_argument("--scores", nargs="+",
+                    default=["results/grid_cl_pl0_scores.csv"],
+                    help="score CSV(s); several are concatenated so systems can "
+                         "come from different cells' files")
+    ap.add_argument("--audio-dir", nargs="+",
+                    default=["models/VALL-E-X/benchmarks/outputs/grid_cl_pl0"],
+                    help="dir(s) holding the generated wavs; each clip is looked "
+                         "up in order")
+    ap.add_argument("--systems", default=",".join(SYSTEMS),
+                    help="comma list of systems; 'natural' means the LibriSpeech "
+                         "recording, the rest must be config strings from the "
+                         "score CSVs (default: the VALL-E ladder)")
+    ap.add_argument("--gen-seed", type=int, default=0,
+                    help="sampling seed row to use when the scores have a seed "
+                         "column (default 0)")
+    ap.add_argument("--plan-only", action="store_true",
+                    help="select sentences from the score CSVs alone and write "
+                         "manifest_plan.csv; no torch, no audio needed")
     ap.add_argument("--data-dir", default="data")
     ap.add_argument("--n-sentences", type=int, default=20,
                     help="sentence count for cleanest-first selection; ignored when "
@@ -227,42 +272,81 @@ def main() -> None:
     ap.add_argument("--out", default="mos_study")
     args = ap.parse_args()
 
-    items = iter_eval_items([GROUP], None, args.data_dir)
+    systems = [s.strip() for s in args.systems.split(",") if s.strip()]
 
-    def _complete(idx: int) -> bool:
-        if idx >= len(items):
-            return False
-        gt = getattr(items[idx], "ground_truth_audio", None)
-        if not gt or not os.path.exists(gt):
-            return False
-        if args.with_similarity:
-            ref = getattr(items[idx], "ref_audio", None)
-            if not ref or not os.path.exists(ref):
+    scores = pd.concat([pd.read_csv(p) for p in args.scores], ignore_index=True)
+    if "seed" in scores.columns:
+        scores = scores[scores["seed"].fillna(0).astype(int) == args.gen_seed]
+    scores = scores[scores["group"] == GROUP].drop_duplicates(
+        subset=["idx", "config"], keep="first")
+
+    # clip filename per (config, idx): the scores' own wav column when present
+    # (Qwen keyfix runs), else the historical VALL-E pattern
+    wavmap = ({(str(r.config), int(r.idx)): r.wav
+               for r in scores.itertuples() if isinstance(r.wav, str)}
+              if "wav" in scores.columns else {})
+
+    def _gen_path(idx: int, config: str) -> str:
+        name = wavmap.get((config, idx),
+                          f"vallex_{GROUP}_{idx}_sampling_s0_{config}.wav")
+        cands = [os.path.join(d, name) for d in args.audio_dir]
+        return next((p for p in cands if os.path.exists(p)), cands[0])
+
+    if args.plan_only:
+        plan_items = _parse_lst_speakers_texts(args.data_dir)
+        have = set(zip(scores["config"].astype(str), scores["idx"].astype(int)))
+
+        def _complete(idx: int) -> bool:
+            return idx < len(plan_items) and all(
+                (s, idx) in have for s in systems if s != "natural")
+
+        def _speaker(idx: int) -> str:
+            return plan_items[idx][0] if idx < len(plan_items) else str(idx)
+
+        def _text(idx: int) -> str:
+            return plan_items[idx][1] if idx < len(plan_items) else ""
+    else:
+        from turboquant.eval_sentences import iter_eval_items
+
+        items = iter_eval_items([GROUP], None, args.data_dir)
+
+        def _complete(idx: int) -> bool:
+            if idx >= len(items):
                 return False
-        return all(os.path.exists(_gen_path(args.audio_dir, idx, s))
-                   for s in SYSTEMS if s != "natural")
+            gt = getattr(items[idx], "ground_truth_audio", None)
+            if not gt or not os.path.exists(gt):
+                return False
+            if args.with_similarity:
+                ref = getattr(items[idx], "ref_audio", None)
+                if not ref or not os.path.exists(ref):
+                    return False
+            return all(os.path.exists(_gen_path(idx, s))
+                       for s in systems if s != "natural")
 
-    def _speaker(idx: int) -> str:
-        if idx >= len(items):
-            return str(idx)
-        ref = (getattr(items[idx], "ref_audio", None)
-               or getattr(items[idx], "ground_truth_audio", None))
-        return os.path.basename(ref).split("-")[0] if ref else str(idx)
+        def _speaker(idx: int) -> str:
+            if idx >= len(items):
+                return str(idx)
+            ref = (getattr(items[idx], "ref_audio", None)
+                   or getattr(items[idx], "ground_truth_audio", None))
+            return os.path.basename(ref).split("-")[0] if ref else str(idx)
+
+        def _text(idx: int) -> str:
+            return items[idx].text
 
     strata = _parse_strata(args.strata) if args.strata else None
     n_sent = sum(q for _, _, q in strata) if strata else args.n_sentences
     idxs, band_of = _select_sentences(
-        args.scores, n_sent, set(args.exclude_idx), _complete,
+        scores, n_sent, set(args.exclude_idx), _complete,
         speaker_of=_speaker, unique_speakers=args.unique_speakers,
         max_per_speaker=args.max_per_speaker, max_speakers=args.max_speakers,
         stratify_by=args.stratify_by, strata=strata)
-    scores = pd.read_csv(args.scores)
 
     # balanced blocks: round-robin over the cleanest-first order
     block_of = {idx: (rank % max(args.blocks, 1)) for rank, idx in enumerate(idxs)}
 
     clips_dir = os.path.join(args.out, "clips")
-    os.makedirs(clips_dir, exist_ok=True)
+    if not args.plan_only:
+        os.makedirs(clips_dir, exist_ok=True)
 
     def _cer_wer(idx, system):
         if system == "natural":
@@ -274,6 +358,8 @@ def main() -> None:
         return float(r["cer"].iloc[0]), float(r["wer"].iloc[0])
 
     def _write(clip_id, wav):
+        import soundfile as sf
+
         sf.write(os.path.join(clips_dir, f"{clip_id}.wav"),
                  _rms_normalize(wav), TARGET_SR)
 
@@ -284,22 +370,23 @@ def main() -> None:
     if args.with_similarity:
         for n, idx in enumerate(idxs, start=1):
             rid = f"r{n:03d}"
-            ref = getattr(items[idx], "ref_audio", None)
-            if not ref or not os.path.exists(ref):
-                missing.append((idx, "reference")); continue
-            _write(rid, _load24k(ref, max_sec=args.ref_max_sec))
+            if not args.plan_only:
+                ref = getattr(items[idx], "ref_audio", None)
+                if not ref or not os.path.exists(ref):
+                    missing.append((idx, "reference")); continue
+                _write(rid, _load24k(ref, max_sec=args.ref_max_sec))
             ref_id[idx] = rid
             manifest.append({
                 "clip_id": rid, "block": block_of[idx], "role": "reference",
                 "system": "reference", "sentence_idx": idx, "ref_clip_id": "",
-                "text": items[idx].text, "orig_cer": "", "orig_wer": "",
+                "text": _text(idx), "orig_cer": "", "orig_wer": "",
                 "wer_band": band_of.get(idx, ""),
             })
 
     # stimuli — shuffled within each block, then anonymized c001..cNNN
     by_block: dict[int, list[tuple[int, str]]] = {}
     for idx in idxs:
-        for s in SYSTEMS:
+        for s in systems:
             by_block.setdefault(block_of[idx], []).append((idx, s))
     rng = random.Random(SEED)
     cnt = 0
@@ -309,22 +396,25 @@ def main() -> None:
         for idx, system in lst:
             cnt += 1
             cid = f"c{cnt:03d}"
-            src = (getattr(items[idx], "ground_truth_audio", None)
-                   if system == "natural" else _gen_path(args.audio_dir, idx, system))
-            if not src or not os.path.exists(src):
-                missing.append((idx, system)); continue
-            _write(cid, _load24k(src))
+            if not args.plan_only:
+                src = (getattr(items[idx], "ground_truth_audio", None)
+                       if system == "natural" else _gen_path(idx, system))
+                if not src or not os.path.exists(src):
+                    missing.append((idx, system)); continue
+                _write(cid, _load24k(src))
             cer, wer = _cer_wer(idx, system)
             manifest.append({
                 "clip_id": cid, "block": b, "role": "stimulus", "system": system,
                 "sentence_idx": idx, "ref_clip_id": ref_id.get(idx, ""),
-                "text": items[idx].text, "orig_cer": cer, "orig_wer": wer,
+                "text": _text(idx), "orig_cer": cer, "orig_wer": wer,
                 "wer_band": band_of.get(idx, ""),
             })
 
     cols = ["clip_id", "block", "role", "system", "sentence_idx", "ref_clip_id",
             "text", "orig_cer", "orig_wer", "wer_band"]
-    with open(os.path.join(args.out, "manifest.csv"), "w", newline="",
+    os.makedirs(args.out, exist_ok=True)
+    manifest_name = "manifest_plan.csv" if args.plan_only else "manifest.csv"
+    with open(os.path.join(args.out, manifest_name), "w", newline="",
               encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=cols)
         w.writeheader()
@@ -332,12 +422,27 @@ def main() -> None:
 
     n_stim = sum(1 for m in manifest if m["role"] == "stimulus")
     n_ref = sum(1 for m in manifest if m["role"] == "reference")
+
+    if args.plan_only:
+        df = pd.DataFrame([m for m in manifest if m["role"] == "stimulus"
+                           and m["system"] != "natural"])
+        df["orig_wer"] = pd.to_numeric(df["orig_wer"])
+        print(f"\nplan: {len(idxs)} sentences x {len(systems)} systems "
+              f"({n_stim} stimuli + {n_ref} refs), {args.blocks} block(s)")
+        print("speakers:", dict(Counter(_speaker(i) for i in idxs)))
+        print("\nobjective WER of the planned clips, per system:")
+        print(df.groupby("system")["orig_wer"]
+                .agg(["mean", "median", "max"]).round(3).to_string())
+        print(f"\nmanifest -> {os.path.join(args.out, manifest_name)}")
+        return
+
     with open(os.path.join(args.out, "README.txt"), "w", encoding="utf-8") as fh:
         fh.write(
-            "MOS + SMOS listening study - VALL-E KV-cache quantization\n"
-            f"{len(idxs)} sentences x {len(SYSTEMS)} systems = {n_stim} stimuli"
+            "MOS + SMOS listening study - KV-cache quantization\n"
+            f"{len(idxs)} sentences x {len(systems)} systems = {n_stim} stimuli"
             + (f" + {n_ref} reference clips" if args.with_similarity else "") + ".\n"
-            f"{args.blocks} block(s); pl0 audio, seed 0; RMS-normalized to a common level.\n"
+            f"{args.blocks} block(s); seed {args.gen_seed}; RMS-normalized to a "
+            "common level.\n"
             "clip_id is anonymized; manifest.csv maps clip_id -> block/role/system/"
             "sentence, and each stimulus's ref_clip_id points at its sentence's "
             "reference clip for the similarity rating.\n"
@@ -346,8 +451,9 @@ def main() -> None:
             "is the speaker'.\n"
             "natural = LibriSpeech recording resampled to 24 kHz (band-limited vs "
             "synthetic) - attention check / upper anchor.\n"
-            "Attention checks: 'natural' clips score high; 'K2V2@0' clips score low. "
-            "Drop listeners failing both.\n"
+            "Attention checks: 'natural' clips score high; the lowest-bit "
+            f"system's clips ({systems[-1]}) score low. Drop listeners "
+            "failing both.\n"
         )
 
     print(f"wrote {n_stim} stimuli" + (f" + {n_ref} references" if args.with_similarity else "")

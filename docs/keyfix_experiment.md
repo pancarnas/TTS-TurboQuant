@@ -652,3 +652,36 @@ What it says
   K3V3 the only remaining difference is prompt values at 3 bits versus fp16.
   `CELLS="pm4" CFGS="fp16,K3V4@0"` (zero code) is the test if the thesis
   wants to price that 0.04.
+
+## Qwen MOS study build (box, CPU)
+
+The listening study mirrors the VALL-E one: 20 sentences, 5 speakers with 4
+sentences each, six systems (natural, fp16, pm4 K4V4/K3V3/K2V2, pm4vg K2V2),
+120 stimuli + 20 reference clips in 10 blocks. Sentences are stratified on
+fp16 WER with the hard band filled first, otherwise the clean band locks all
+five speaker slots before any hard sentence is reached. The selection was
+verified on the laptop with `--plan-only` (torch-free); the expected picks
+are in `results/mos_qwen_plan/manifest_plan.csv`.
+
+On the box (needs librosa, same env as the VALL-E study build):
+
+    git pull
+    python tools/prepare_mos_study.py --with-similarity \
+      --systems "natural,fp16,K4V4@0+g32+pre+pm4,K3V3@0+g32+pre+pm4,K2V2@0+g32+pre+pm4,K2V2@0+g32+vg32+pre+pm4" \
+      --scores results/qwen_keyfix_pm4_scores.csv results/qwen_keyfix_pm4vg_scores.csv \
+      --audio-dir models/Qwen3-TTS/benchmarks/outputs/keyfix_pm4 \
+                  models/Qwen3-TTS/benchmarks/outputs/keyfix_pm4vg \
+      --strata "0.1:0.35:3,0.02:0.1:5,0:0.02:12" \
+      --max-speakers 5 --max-per-speaker 4 --blocks 10 \
+      --data-dir data --out mos_study_qwen
+    tar czf mos_study_qwen.tgz mos_study_qwen
+    split -b 20m mos_study_qwen.tgz mos_study_qwen.tgz.part_  # JupyterLab caps at 24 MiB
+
+Compare the printed selection with the plan manifest; a mismatch means a wav
+or reference recording is missing on the box. Back on the laptop, extract and
+build the survey (SMOS on the same four-system pattern as VALL-E):
+
+    python tools/make_qualtrics.py --manifest mos_study_qwen/manifest.csv \
+      --base-url https://YOUR_HOST/mos_qwen_clips \
+      --similarity-configs "fp16,K4V4@0+g32+pre+pm4,K3V3@0+g32+pre+pm4,K2V2@0+g32+pre+pm4" \
+      --out mos_study_qwen/qualtrics_import.txt
