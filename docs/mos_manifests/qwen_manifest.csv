@@ -1,0 +1,141 @@
+clip_id,block,role,system,sentence_idx,speaker,ref_clip_id,text,orig_cer,orig_wer,wer_band
+r001,0,reference,reference,175,2830,,"Let us begin with that: his Commentary on Galatians.."".",,,0.1-0.35
+r002,1,reference,reference,201,237,,"At this, the bundle opened suddenly, and - out popped Phronsie!",,,0.1-0.35
+r003,2,reference,reference,55,2961,,There is no danger of the modern commentators on the Timaeus falling into the absurdities of the Neo Platonists.,,,0.1-0.35
+r004,3,reference,reference,184,2094,,"And there's linen in the house as I could well spare you, for I've got lots o' sheeting and table clothing, and towelling, as isn't made up.",,,0.02-0.1
+r005,4,reference,reference,202,237,,"But Polly couldn't speak; and if Jasper hadn't caught her just in time, she would have tumbled over backward from the stool, Phronsie and all!",,,0.02-0.1
+r006,5,reference,reference,901,5683,,It was not very much past eleven that morning when the pony carriage from Brandon drew up before the little garden wicket of Redman's Farm.,,,0.02-0.1
+r007,6,reference,reference,185,2094,,"Nay, dear aunt, you never heard me say that all people are called to forsake their work and their families.",,,0.02-0.1
+r008,7,reference,reference,54,2961,,The influence with the Timaeus has exercised upon posterity is due partly to a misunderstanding.,,,0.02-0.1
+r009,8,reference,reference,56,2961,,"But they have nothing to do with the interpretation of Plato, and in spirit they are opposed to him.",,,0-0.02
+r010,9,reference,reference,57,2961,,"Many, if not all the elements of the Pre Socratic philosophy are included in the Timaeus.",,,0-0.02
+r011,0,reference,reference,174,2830,,"We want you to help us publish some leading work of Luther's for the general American market. Will you do it""?",,,0-0.02
+r012,1,reference,reference,176,2830,,"The undertaking, which seemed so attractive when viewed as a literary task, proved a most difficult one, and at times became oppressive.",,,0-0.02
+r013,2,reference,reference,177,2830,,A word should now be said about the origin of Luther's Commentary on Galatians.,,,0-0.02
+r014,3,reference,reference,181,2094,,"But the windows are patched with wooden panes, and the door, I think, is like the gate it is never opened.",,,0-0.02
+r015,4,reference,reference,183,2094,,"That's the way with you that's the road you'd all like to go, headlongs to ruin.",,,0-0.02
+r016,5,reference,reference,199,237,,"Somehow, of all the days when the home feeling was the strongest, this day it seemed as if she could bear it no longer.",,,0-0.02
+r017,6,reference,reference,200,237,,"Oh, she's always at the piano,"" said Van. ""She must be there now, somewhere,"" and then somebody laughed.",,,0-0.02
+r018,7,reference,reference,903,5683,,This transient spring and lighting up are beautiful - a glamour beguiling our senses.,,,0-0.02
+r019,8,reference,reference,904,5683,,Rachel's pale and sharpened features and dilated eye struck her with a painful surprise.,,,0-0.02
+r020,9,reference,reference,905,5683,,"Ill and troubled, dear - troubled in mind, and miserably nervous.",,,0-0.02
+c001,0,stimulus,fp16,175,2830,r001,"Let us begin with that: his Commentary on Galatians.."".",0.038461538461538464,0.1,0.1-0.35
+c002,0,stimulus,K3V3@0+g32+pre+pm4,174,2830,r011,"We want you to help us publish some leading work of Luther's for the general American market. Will you do it""?",0.0,0.0,0-0.02
+c003,0,stimulus,K4V4@0+g32+pre+pm4,174,2830,r011,"We want you to help us publish some leading work of Luther's for the general American market. Will you do it""?",0.0,0.0,0-0.02
+c004,0,stimulus,K3V2@0+g32+vg32+pre+pm4,175,2830,r001,"Let us begin with that: his Commentary on Galatians.."".",0.038461538461538464,0.1,0.1-0.35
+c005,0,stimulus,K2V2@0+g32+pre+pm4,174,2830,r011,"We want you to help us publish some leading work of Luther's for the general American market. Will you do it""?",0.0,0.0,0-0.02
+c006,0,stimulus,K4V4@0+g32+pre+pm4,175,2830,r001,"Let us begin with that: his Commentary on Galatians.."".",0.038461538461538464,0.1,0.1-0.35
+c007,0,stimulus,K3V3@0+g32+pre+pm4,175,2830,r001,"Let us begin with that: his Commentary on Galatians.."".",0.038461538461538464,0.1,0.1-0.35
+c008,0,stimulus,fp16,174,2830,r011,"We want you to help us publish some leading work of Luther's for the general American market. Will you do it""?",0.0,0.0,0-0.02
+c009,0,stimulus,K2V2@0+g32+pre+pm4,175,2830,r001,"Let us begin with that: his Commentary on Galatians.."".",0.038461538461538464,0.1,0.1-0.35
+c010,0,stimulus,natural,175,2830,r001,"Let us begin with that: his Commentary on Galatians.."".",,,0.1-0.35
+c011,0,stimulus,K3V2@0+g32+vg32+pre+pm4,174,2830,r011,"We want you to help us publish some leading work of Luther's for the general American market. Will you do it""?",0.0,0.0,0-0.02
+c012,0,stimulus,natural,174,2830,r011,"We want you to help us publish some leading work of Luther's for the general American market. Will you do it""?",,,0-0.02
+c013,1,stimulus,K3V2@0+g32+vg32+pre+pm4,201,237,r002,"At this, the bundle opened suddenly, and - out popped Phronsie!",0.08620689655172414,0.1,0.1-0.35
+c014,1,stimulus,natural,201,237,r002,"At this, the bundle opened suddenly, and - out popped Phronsie!",,,0.1-0.35
+c015,1,stimulus,K3V3@0+g32+pre+pm4,201,237,r002,"At this, the bundle opened suddenly, and - out popped Phronsie!",0.08620689655172414,0.1,0.1-0.35
+c016,1,stimulus,fp16,176,2830,r012,"The undertaking, which seemed so attractive when viewed as a literary task, proved a most difficult one, and at times became oppressive.",0.0,0.0,0-0.02
+c017,1,stimulus,natural,176,2830,r012,"The undertaking, which seemed so attractive when viewed as a literary task, proved a most difficult one, and at times became oppressive.",,,0-0.02
+c018,1,stimulus,K3V2@0+g32+vg32+pre+pm4,176,2830,r012,"The undertaking, which seemed so attractive when viewed as a literary task, proved a most difficult one, and at times became oppressive.",0.030303030303030304,0.045454545454545456,0-0.02
+c019,1,stimulus,K3V3@0+g32+pre+pm4,176,2830,r012,"The undertaking, which seemed so attractive when viewed as a literary task, proved a most difficult one, and at times became oppressive.",0.022727272727272728,0.045454545454545456,0-0.02
+c020,1,stimulus,fp16,201,237,r002,"At this, the bundle opened suddenly, and - out popped Phronsie!",0.08620689655172414,0.1,0.1-0.35
+c021,1,stimulus,K2V2@0+g32+pre+pm4,176,2830,r012,"The undertaking, which seemed so attractive when viewed as a literary task, proved a most difficult one, and at times became oppressive.",0.03787878787878788,0.09090909090909091,0-0.02
+c022,1,stimulus,K2V2@0+g32+pre+pm4,201,237,r002,"At this, the bundle opened suddenly, and - out popped Phronsie!",0.08620689655172414,0.1,0.1-0.35
+c023,1,stimulus,K4V4@0+g32+pre+pm4,201,237,r002,"At this, the bundle opened suddenly, and - out popped Phronsie!",0.08620689655172414,0.1,0.1-0.35
+c024,1,stimulus,K4V4@0+g32+pre+pm4,176,2830,r012,"The undertaking, which seemed so attractive when viewed as a literary task, proved a most difficult one, and at times became oppressive.",0.0,0.0,0-0.02
+c025,2,stimulus,natural,55,2961,r003,There is no danger of the modern commentators on the Timaeus falling into the absurdities of the Neo Platonists.,,,0.1-0.35
+c026,2,stimulus,K3V3@0+g32+pre+pm4,177,2830,r013,A word should now be said about the origin of Luther's Commentary on Galatians.,0.0,0.0,0-0.02
+c027,2,stimulus,K2V2@0+g32+pre+pm4,55,2961,r003,There is no danger of the modern commentators on the Timaeus falling into the absurdities of the Neo Platonists.,0.0,0.0,0.1-0.35
+c028,2,stimulus,K4V4@0+g32+pre+pm4,177,2830,r013,A word should now be said about the origin of Luther's Commentary on Galatians.,0.0,0.0,0-0.02
+c029,2,stimulus,natural,177,2830,r013,A word should now be said about the origin of Luther's Commentary on Galatians.,,,0-0.02
+c030,2,stimulus,K3V3@0+g32+pre+pm4,55,2961,r003,There is no danger of the modern commentators on the Timaeus falling into the absurdities of the Neo Platonists.,0.009009009009009009,0.10526315789473684,0.1-0.35
+c031,2,stimulus,K4V4@0+g32+pre+pm4,55,2961,r003,There is no danger of the modern commentators on the Timaeus falling into the absurdities of the Neo Platonists.,0.0,0.0,0.1-0.35
+c032,2,stimulus,K2V2@0+g32+pre+pm4,177,2830,r013,A word should now be said about the origin of Luther's Commentary on Galatians.,0.0,0.0,0-0.02
+c033,2,stimulus,fp16,177,2830,r013,A word should now be said about the origin of Luther's Commentary on Galatians.,0.0,0.0,0-0.02
+c034,2,stimulus,K3V2@0+g32+vg32+pre+pm4,55,2961,r003,There is no danger of the modern commentators on the Timaeus falling into the absurdities of the Neo Platonists.,0.0,0.0,0.1-0.35
+c035,2,stimulus,fp16,55,2961,r003,There is no danger of the modern commentators on the Timaeus falling into the absurdities of the Neo Platonists.,0.009009009009009009,0.10526315789473684,0.1-0.35
+c036,2,stimulus,K3V2@0+g32+vg32+pre+pm4,177,2830,r013,A word should now be said about the origin of Luther's Commentary on Galatians.,0.0,0.0,0-0.02
+c037,3,stimulus,K3V3@0+g32+pre+pm4,181,2094,r014,"But the windows are patched with wooden panes, and the door, I think, is like the gate it is never opened.",0.0,0.0,0-0.02
+c038,3,stimulus,fp16,184,2094,r004,"And there's linen in the house as I could well spare you, for I've got lots o' sheeting and table clothing, and towelling, as isn't made up.",0.014492753623188406,0.03333333333333333,0.02-0.1
+c039,3,stimulus,K4V4@0+g32+pre+pm4,184,2094,r004,"And there's linen in the house as I could well spare you, for I've got lots o' sheeting and table clothing, and towelling, as isn't made up.",0.014492753623188406,0.03333333333333333,0.02-0.1
+c040,3,stimulus,natural,181,2094,r014,"But the windows are patched with wooden panes, and the door, I think, is like the gate it is never opened.",,,0-0.02
+c041,3,stimulus,K3V3@0+g32+pre+pm4,184,2094,r004,"And there's linen in the house as I could well spare you, for I've got lots o' sheeting and table clothing, and towelling, as isn't made up.",0.0,0.0,0.02-0.1
+c042,3,stimulus,K3V2@0+g32+vg32+pre+pm4,184,2094,r004,"And there's linen in the house as I could well spare you, for I've got lots o' sheeting and table clothing, and towelling, as isn't made up.",0.014492753623188406,0.03333333333333333,0.02-0.1
+c043,3,stimulus,K3V2@0+g32+vg32+pre+pm4,181,2094,r014,"But the windows are patched with wooden panes, and the door, I think, is like the gate it is never opened.",0.0196078431372549,0.047619047619047616,0-0.02
+c044,3,stimulus,K2V2@0+g32+pre+pm4,181,2094,r014,"But the windows are patched with wooden panes, and the door, I think, is like the gate it is never opened.",0.0,0.0,0-0.02
+c045,3,stimulus,natural,184,2094,r004,"And there's linen in the house as I could well spare you, for I've got lots o' sheeting and table clothing, and towelling, as isn't made up.",,,0.02-0.1
+c046,3,stimulus,K2V2@0+g32+pre+pm4,184,2094,r004,"And there's linen in the house as I could well spare you, for I've got lots o' sheeting and table clothing, and towelling, as isn't made up.",0.014492753623188406,0.03333333333333333,0.02-0.1
+c047,3,stimulus,K4V4@0+g32+pre+pm4,181,2094,r014,"But the windows are patched with wooden panes, and the door, I think, is like the gate it is never opened.",0.0,0.0,0-0.02
+c048,3,stimulus,fp16,181,2094,r014,"But the windows are patched with wooden panes, and the door, I think, is like the gate it is never opened.",0.0,0.0,0-0.02
+c049,4,stimulus,natural,202,237,r005,"But Polly couldn't speak; and if Jasper hadn't caught her just in time, she would have tumbled over backward from the stool, Phronsie and all!",,,0.02-0.1
+c050,4,stimulus,fp16,183,2094,r015,"That's the way with you that's the road you'd all like to go, headlongs to ruin.",0.0,0.0,0-0.02
+c051,4,stimulus,K4V4@0+g32+pre+pm4,202,237,r005,"But Polly couldn't speak; and if Jasper hadn't caught her just in time, she would have tumbled over backward from the stool, Phronsie and all!",0.03571428571428571,0.037037037037037035,0.02-0.1
+c052,4,stimulus,natural,183,2094,r015,"That's the way with you that's the road you'd all like to go, headlongs to ruin.",,,0-0.02
+c053,4,stimulus,K3V3@0+g32+pre+pm4,183,2094,r015,"That's the way with you that's the road you'd all like to go, headlongs to ruin.",0.047619047619047616,0.05263157894736842,0-0.02
+c054,4,stimulus,K4V4@0+g32+pre+pm4,183,2094,r015,"That's the way with you that's the road you'd all like to go, headlongs to ruin.",0.0,0.0,0-0.02
+c055,4,stimulus,K2V2@0+g32+pre+pm4,202,237,r005,"But Polly couldn't speak; and if Jasper hadn't caught her just in time, she would have tumbled over backward from the stool, Phronsie and all!",0.03571428571428571,0.037037037037037035,0.02-0.1
+c056,4,stimulus,K2V2@0+g32+pre+pm4,183,2094,r015,"That's the way with you that's the road you'd all like to go, headlongs to ruin.",0.0,0.0,0-0.02
+c057,4,stimulus,fp16,202,237,r005,"But Polly couldn't speak; and if Jasper hadn't caught her just in time, she would have tumbled over backward from the stool, Phronsie and all!",0.03571428571428571,0.037037037037037035,0.02-0.1
+c058,4,stimulus,K3V2@0+g32+vg32+pre+pm4,183,2094,r015,"That's the way with you that's the road you'd all like to go, headlongs to ruin.",0.0,0.0,0-0.02
+c059,4,stimulus,K3V3@0+g32+pre+pm4,202,237,r005,"But Polly couldn't speak; and if Jasper hadn't caught her just in time, she would have tumbled over backward from the stool, Phronsie and all!",0.03571428571428571,0.037037037037037035,0.02-0.1
+c060,4,stimulus,K3V2@0+g32+vg32+pre+pm4,202,237,r005,"But Polly couldn't speak; and if Jasper hadn't caught her just in time, she would have tumbled over backward from the stool, Phronsie and all!",0.03571428571428571,0.037037037037037035,0.02-0.1
+c061,5,stimulus,K2V2@0+g32+pre+pm4,199,237,r016,"Somehow, of all the days when the home feeling was the strongest, this day it seemed as if she could bear it no longer.",0.0,0.0,0-0.02
+c062,5,stimulus,natural,199,237,r016,"Somehow, of all the days when the home feeling was the strongest, this day it seemed as if she could bear it no longer.",,,0-0.02
+c063,5,stimulus,K3V3@0+g32+pre+pm4,901,5683,r006,It was not very much past eleven that morning when the pony carriage from Brandon drew up before the little garden wicket of Redman's Farm.,0.014814814814814815,0.038461538461538464,0.02-0.1
+c064,5,stimulus,K3V3@0+g32+pre+pm4,199,237,r016,"Somehow, of all the days when the home feeling was the strongest, this day it seemed as if she could bear it no longer.",0.0,0.0,0-0.02
+c065,5,stimulus,K2V2@0+g32+pre+pm4,901,5683,r006,It was not very much past eleven that morning when the pony carriage from Brandon drew up before the little garden wicket of Redman's Farm.,0.014814814814814815,0.038461538461538464,0.02-0.1
+c066,5,stimulus,K4V4@0+g32+pre+pm4,901,5683,r006,It was not very much past eleven that morning when the pony carriage from Brandon drew up before the little garden wicket of Redman's Farm.,0.014814814814814815,0.038461538461538464,0.02-0.1
+c067,5,stimulus,natural,901,5683,r006,It was not very much past eleven that morning when the pony carriage from Brandon drew up before the little garden wicket of Redman's Farm.,,,0.02-0.1
+c068,5,stimulus,fp16,199,237,r016,"Somehow, of all the days when the home feeling was the strongest, this day it seemed as if she could bear it no longer.",0.0,0.0,0-0.02
+c069,5,stimulus,K4V4@0+g32+pre+pm4,199,237,r016,"Somehow, of all the days when the home feeling was the strongest, this day it seemed as if she could bear it no longer.",0.0,0.0,0-0.02
+c070,5,stimulus,K3V2@0+g32+vg32+pre+pm4,901,5683,r006,It was not very much past eleven that morning when the pony carriage from Brandon drew up before the little garden wicket of Redman's Farm.,0.014814814814814815,0.038461538461538464,0.02-0.1
+c071,5,stimulus,K3V2@0+g32+vg32+pre+pm4,199,237,r016,"Somehow, of all the days when the home feeling was the strongest, this day it seemed as if she could bear it no longer.",0.0,0.0,0-0.02
+c072,5,stimulus,fp16,901,5683,r006,It was not very much past eleven that morning when the pony carriage from Brandon drew up before the little garden wicket of Redman's Farm.,0.014814814814814815,0.038461538461538464,0.02-0.1
+c073,6,stimulus,K4V4@0+g32+pre+pm4,185,2094,r007,"Nay, dear aunt, you never heard me say that all people are called to forsake their work and their families.",0.0,0.0,0.02-0.1
+c074,6,stimulus,K2V2@0+g32+pre+pm4,200,237,r017,"Oh, she's always at the piano,"" said Van. ""She must be there now, somewhere,"" and then somebody laughed.",0.0,0.0,0-0.02
+c075,6,stimulus,fp16,185,2094,r007,"Nay, dear aunt, you never heard me say that all people are called to forsake their work and their families.",0.038461538461538464,0.05,0.02-0.1
+c076,6,stimulus,natural,200,237,r017,"Oh, she's always at the piano,"" said Van. ""She must be there now, somewhere,"" and then somebody laughed.",,,0-0.02
+c077,6,stimulus,fp16,200,237,r017,"Oh, she's always at the piano,"" said Van. ""She must be there now, somewhere,"" and then somebody laughed.",0.0,0.0,0-0.02
+c078,6,stimulus,natural,185,2094,r007,"Nay, dear aunt, you never heard me say that all people are called to forsake their work and their families.",,,0.02-0.1
+c079,6,stimulus,K3V3@0+g32+pre+pm4,200,237,r017,"Oh, she's always at the piano,"" said Van. ""She must be there now, somewhere,"" and then somebody laughed.",0.0,0.0,0-0.02
+c080,6,stimulus,K2V2@0+g32+pre+pm4,185,2094,r007,"Nay, dear aunt, you never heard me say that all people are called to forsake their work and their families.",0.0,0.0,0.02-0.1
+c081,6,stimulus,K3V3@0+g32+pre+pm4,185,2094,r007,"Nay, dear aunt, you never heard me say that all people are called to forsake their work and their families.",0.038461538461538464,0.05,0.02-0.1
+c082,6,stimulus,K3V2@0+g32+vg32+pre+pm4,200,237,r017,"Oh, she's always at the piano,"" said Van. ""She must be there now, somewhere,"" and then somebody laughed.",0.0,0.0,0-0.02
+c083,6,stimulus,K3V2@0+g32+vg32+pre+pm4,185,2094,r007,"Nay, dear aunt, you never heard me say that all people are called to forsake their work and their families.",0.0,0.0,0.02-0.1
+c084,6,stimulus,K4V4@0+g32+pre+pm4,200,237,r017,"Oh, she's always at the piano,"" said Van. ""She must be there now, somewhere,"" and then somebody laughed.",0.0,0.0,0-0.02
+c085,7,stimulus,fp16,54,2961,r008,The influence with the Timaeus has exercised upon posterity is due partly to a misunderstanding.,0.021052631578947368,0.06666666666666667,0.02-0.1
+c086,7,stimulus,natural,903,5683,r018,This transient spring and lighting up are beautiful - a glamour beguiling our senses.,,,0-0.02
+c087,7,stimulus,fp16,903,5683,r018,This transient spring and lighting up are beautiful - a glamour beguiling our senses.,0.0,0.0,0-0.02
+c088,7,stimulus,K3V3@0+g32+pre+pm4,903,5683,r018,This transient spring and lighting up are beautiful - a glamour beguiling our senses.,0.0,0.0,0-0.02
+c089,7,stimulus,K4V4@0+g32+pre+pm4,903,5683,r018,This transient spring and lighting up are beautiful - a glamour beguiling our senses.,0.0,0.0,0-0.02
+c090,7,stimulus,K3V2@0+g32+vg32+pre+pm4,54,2961,r008,The influence with the Timaeus has exercised upon posterity is due partly to a misunderstanding.,0.0,0.0,0.02-0.1
+c091,7,stimulus,K3V2@0+g32+vg32+pre+pm4,903,5683,r018,This transient spring and lighting up are beautiful - a glamour beguiling our senses.,0.0,0.0,0-0.02
+c092,7,stimulus,natural,54,2961,r008,The influence with the Timaeus has exercised upon posterity is due partly to a misunderstanding.,,,0.02-0.1
+c093,7,stimulus,K2V2@0+g32+pre+pm4,903,5683,r018,This transient spring and lighting up are beautiful - a glamour beguiling our senses.,0.06097560975609756,0.15384615384615385,0-0.02
+c094,7,stimulus,K3V3@0+g32+pre+pm4,54,2961,r008,The influence with the Timaeus has exercised upon posterity is due partly to a misunderstanding.,0.021052631578947368,0.06666666666666667,0.02-0.1
+c095,7,stimulus,K4V4@0+g32+pre+pm4,54,2961,r008,The influence with the Timaeus has exercised upon posterity is due partly to a misunderstanding.,0.0,0.0,0.02-0.1
+c096,7,stimulus,K2V2@0+g32+pre+pm4,54,2961,r008,The influence with the Timaeus has exercised upon posterity is due partly to a misunderstanding.,0.24210526315789474,0.26666666666666666,0.02-0.1
+c097,8,stimulus,fp16,904,5683,r019,Rachel's pale and sharpened features and dilated eye struck her with a painful surprise.,0.0,0.0,0-0.02
+c098,8,stimulus,K4V4@0+g32+pre+pm4,904,5683,r019,Rachel's pale and sharpened features and dilated eye struck her with a painful surprise.,0.0,0.0,0-0.02
+c099,8,stimulus,natural,904,5683,r019,Rachel's pale and sharpened features and dilated eye struck her with a painful surprise.,,,0-0.02
+c100,8,stimulus,K3V3@0+g32+pre+pm4,904,5683,r019,Rachel's pale and sharpened features and dilated eye struck her with a painful surprise.,0.0,0.0,0-0.02
+c101,8,stimulus,K3V3@0+g32+pre+pm4,56,2961,r009,"But they have nothing to do with the interpretation of Plato, and in spirit they are opposed to him.",0.0,0.0,0-0.02
+c102,8,stimulus,K2V2@0+g32+pre+pm4,56,2961,r009,"But they have nothing to do with the interpretation of Plato, and in spirit they are opposed to him.",0.0,0.0,0-0.02
+c103,8,stimulus,K3V2@0+g32+vg32+pre+pm4,56,2961,r009,"But they have nothing to do with the interpretation of Plato, and in spirit they are opposed to him.",0.0,0.0,0-0.02
+c104,8,stimulus,fp16,56,2961,r009,"But they have nothing to do with the interpretation of Plato, and in spirit they are opposed to him.",0.0,0.0,0-0.02
+c105,8,stimulus,natural,56,2961,r009,"But they have nothing to do with the interpretation of Plato, and in spirit they are opposed to him.",,,0-0.02
+c106,8,stimulus,K3V2@0+g32+vg32+pre+pm4,904,5683,r019,Rachel's pale and sharpened features and dilated eye struck her with a painful surprise.,0.0,0.0,0-0.02
+c107,8,stimulus,K4V4@0+g32+pre+pm4,56,2961,r009,"But they have nothing to do with the interpretation of Plato, and in spirit they are opposed to him.",0.0,0.0,0-0.02
+c108,8,stimulus,K2V2@0+g32+pre+pm4,904,5683,r019,Rachel's pale and sharpened features and dilated eye struck her with a painful surprise.,0.0,0.0,0-0.02
+c109,9,stimulus,fp16,905,5683,r020,"Ill and troubled, dear - troubled in mind, and miserably nervous.",0.0,0.0,0-0.02
+c110,9,stimulus,K3V2@0+g32+vg32+pre+pm4,57,2961,r010,"Many, if not all the elements of the Pre Socratic philosophy are included in the Timaeus.",0.0,0.0,0-0.02
+c111,9,stimulus,fp16,57,2961,r010,"Many, if not all the elements of the Pre Socratic philosophy are included in the Timaeus.",0.0,0.0,0-0.02
+c112,9,stimulus,natural,57,2961,r010,"Many, if not all the elements of the Pre Socratic philosophy are included in the Timaeus.",,,0-0.02
+c113,9,stimulus,K4V4@0+g32+pre+pm4,57,2961,r010,"Many, if not all the elements of the Pre Socratic philosophy are included in the Timaeus.",0.0,0.0,0-0.02
+c114,9,stimulus,K4V4@0+g32+pre+pm4,905,5683,r020,"Ill and troubled, dear - troubled in mind, and miserably nervous.",0.0,0.0,0-0.02
+c115,9,stimulus,K3V2@0+g32+vg32+pre+pm4,905,5683,r020,"Ill and troubled, dear - troubled in mind, and miserably nervous.",0.08333333333333333,0.2,0-0.02
+c116,9,stimulus,K2V2@0+g32+pre+pm4,57,2961,r010,"Many, if not all the elements of the Pre Socratic philosophy are included in the Timaeus.",0.0,0.0,0-0.02
+c117,9,stimulus,natural,905,5683,r020,"Ill and troubled, dear - troubled in mind, and miserably nervous.",,,0-0.02
+c118,9,stimulus,K3V3@0+g32+pre+pm4,905,5683,r020,"Ill and troubled, dear - troubled in mind, and miserably nervous.",0.0,0.0,0-0.02
+c119,9,stimulus,K2V2@0+g32+pre+pm4,905,5683,r020,"Ill and troubled, dear - troubled in mind, and miserably nervous.",0.0,0.0,0-0.02
+c120,9,stimulus,K3V3@0+g32+pre+pm4,57,2961,r010,"Many, if not all the elements of the Pre Socratic philosophy are included in the Timaeus.",0.0,0.0,0-0.02
