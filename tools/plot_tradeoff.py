@@ -65,13 +65,15 @@ def _ratio(kb: int, vb: int, D: int, ideal: bool, pl: int, n_layers: int) -> flo
     return fp16 / per_layer
 
 
-def _points(path: str, metric: str, exclude, D, ideal, pl, n_layers):
+def _points(path: str, metric: str, exclude, D, ideal, pl, n_layers, rw=None):
     d = pd.read_csv(path)
     d = d[d["group"] != "smoke"]
     if exclude:
         d = d[~d["group"].isin(exclude)]
     fp16 = float(d[d["config"].astype(str).str.lower() == "fp16"][metric].mean())
     ar = d[d["config"].astype(str).str.match(_AR)].copy()
+    if rw is not None:
+        ar = ar[ar["config"].str.endswith(f"@{rw}")]
     ar["key_bits"] = ar["key_bits"].astype(int)
     ar["value_bits"] = ar["value_bits"].astype(int)
     g = ar.groupby(["key_bits", "value_bits"])[metric].mean().reset_index()
@@ -98,6 +100,9 @@ def main() -> None:
     ap.add_argument("--no-frontier", action="store_true",
                     help="omit the Pareto frontier line (its leftmost point can "
                     "be single-seed noise under 8//bits packing)")
+    ap.add_argument("--rw", type=int, default=None,
+                    help="restrict to one residual window (e.g. 0 -> @0 configs "
+                    "only) instead of averaging quality over rw per bit-pair")
     args = ap.parse_args()
 
     excl = [g.strip() for g in args.exclude_groups.split(",") if g.strip()]
@@ -109,12 +114,14 @@ def main() -> None:
     # the COMBINED one (this is what shows a protected series being dominated
     # by a cheaper unprotected config at the same true compression).
     allpts = []  # (name, label, ratio, metric, color)
+    baselines = []  # (name, fp16, color) — deduped after the loop, since the
+    # fp16 baseline is the same run regardless of the pl of the quantized arm
     for si, spec in enumerate(args.scores):
         parts = spec.split("=")
         name, path = parts[0], parts[1]
         pl = int(parts[2]) if len(parts) > 2 else 0
         g, fp16 = _points(path, metric, excl, args.head_dim, args.ideal,
-                          pl, args.n_layers)
+                          pl, args.n_layers, args.rw)
         col = colors[si]
         ax.scatter(g["ratio"], g[metric], color=col, s=55, zorder=3, label=name)
         for _, r in g.iterrows():
@@ -122,9 +129,24 @@ def main() -> None:
                         textcoords="offset points", xytext=(5, 4), fontsize=7,
                         color=col)
             allpts.append((name, r["label"], r["ratio"], r[metric]))
-        ax.axhline(fp16, color=col, ls=":", lw=1, alpha=0.6)
-        ax.annotate(f"{name} fp16 ({fp16:.3f})", (1.0, fp16),
-                    textcoords="offset points", xytext=(4, 3), fontsize=7, color=col)
+        baselines.append((name, fp16, col))
+
+    # Draw each distinct fp16 level once (identical baselines would otherwise
+    # stack the same dotted line and overprint the label per series).
+    seen_fp16 = {}
+    for name, fp16, col in baselines:
+        key = round(fp16, 6)
+        if key in seen_fp16:
+            continue
+        seen_fp16[key] = True
+        one = len({round(b[1], 6) for b in baselines}) == 1
+        lab = f"fp16 ({fp16:.3f})" if one else f"{name} fp16 ({fp16:.3f})"
+        lcol = "gray" if one else col
+        ax.axhline(fp16, color=lcol, ls=":", lw=1, alpha=0.6)
+        ax.annotate(lab, (0.02, fp16),
+                    xycoords=("axes fraction", "data"),
+                    textcoords="offset points", xytext=(0, 3), fontsize=7,
+                    color=lcol)
 
     front = []
     if not args.no_frontier:

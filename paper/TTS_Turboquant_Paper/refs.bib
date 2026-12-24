@@ -1,0 +1,226 @@
+% ---------- Codec language models for TTS ----------
+
+@article{wang2023valle,
+  author  = {Wang, Chengyi and Chen, Sanyuan and Wu, Yu and Zhang, Ziqiang and Zhou, Long and Liu, Shujie and Chen, Zhuo and Liu, Yanqing and Wang, Huaming and Li, Jinyu and He, Lei and Zhao, Sheng and Wei, Furu},
+  title   = {Neural Codec Language Models are Zero-Shot Text to Speech Synthesizers},
+  journal = {arXiv preprint arXiv:2301.02111},
+  year    = {2023}
+}
+
+@article{defossez2022encodec,
+  author  = {D{\'e}fossez, Alexandre and Copet, Jade and Synnaeve, Gabriel and Adi, Yossi},
+  title   = {High Fidelity Neural Audio Compression},
+  journal = {Transactions on Machine Learning Research},
+  year    = {2023},
+  note    = {arXiv:2210.13438}
+}
+
+@article{zhang2023vallex,
+  author  = {Zhang, Ziqiang and Zhou, Long and Wang, Chengyi and Chen, Sanyuan and Wu, Yu and Liu, Shujie and Chen, Zhuo and Liu, Yanqing and Wang, Huaming and Li, Jinyu and He, Lei and Zhao, Sheng and Wei, Furu},
+  title   = {Speak Foreign Languages with Your Own Voice: Cross-Lingual Neural Codec Language Modeling},
+  journal = {arXiv preprint arXiv:2303.03926},
+  year    = {2023}
+}
+
+@article{hu2026qwen3tts,
+  author  = {Hu, Hangrui and Zhu, Xinfa and He, Ting and Guo, Dake and Zhang, Bin and Wang, Xiong and Guo, Zhifang and Jiang, Ziyue and Hao, Hongkun and Guo, Zishan and Zhang, Xinyu and Zhang, Pei and Yang, Baosong and Xu, Jin and Zhou, Jingren and Lin, Junyang},
+  title   = {{Qwen3-TTS} Technical Report},
+  journal = {arXiv preprint arXiv:2601.15621},
+  year    = {2026}
+}
+
+@article{du2024cosyvoice,
+  author  = {Du, Zhihao and Chen, Qian and Zhang, Shiliang and Hu, Kai and Lu, Heng and Yang, Yexin and Hu, Hangrui and Zheng, Siqi and Gu, Yue and Ma, Ziyang and Gao, Zhifu and Yan, Zhijie},
+  title   = {{CosyVoice}: A Scalable Multilingual Zero-shot Text-to-speech Synthesizer based on Supervised Semantic Tokens},
+  journal = {arXiv preprint arXiv:2407.05407},
+  year    = {2024}
+}
+
+% ---------- Efficient AR TTS ----------
+
+@article{han2024valler,
+  author  = {Han, Bing and Zhou, Long and Liu, Shujie and Chen, Sanyuan and Meng, Lingwei and Qian, Yanmin and Liu, Yanqing and Zhao, Sheng and Li, Jinyu and Wei, Furu},
+  title   = {{VALL-E R}: Robust and Efficient Zero-Shot Text-to-Speech Synthesis via Monotonic Alignment},
+  journal = {arXiv preprint arXiv:2406.07855},
+  year    = {2024}
+}
+
+@article{lee2026wand,
+  author  = {Lee, Hanna and Nguyen, Tan Dat and Kang, Jaehoon and Shim, Kyuhong},
+  title   = {{WAND}: Windowed Attention and Knowledge Distillation for Efficient Autoregressive Text-to-Speech Models},
+  journal = {arXiv preprint arXiv:2604.08558},
+  year    = {2026}
+}
+
+@article{lee2026tldr,
+  author  = {Lee, Yejin and Moon, Junwon and Kim, Hyoeun and Choi, Hyunjin and Kim, Heeseung and Shim, Kyuhong},
+  title   = {{TLDR}: Compressing Audio Tokens for Efficient Autoregressive Text-to-Speech},
+  journal = {arXiv preprint arXiv:2606.09019},
+  year    = {2026}
+}
+
+% ---------- KV-cache compression in LLMs ----------
+
+@inproceedings{ainslie2023gqa,
+  author    = {Ainslie, Joshua and Lee-Thorp, James and de Jong, Michiel and Zemlyanskiy, Yury and Lebr{\'o}n, Federico and Sanghai, Sumit},
+  title     = {{GQA}: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints},
+  booktitle = {Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing (EMNLP)},
+  pages     = {4895--4901},
+  year      = {2023},
+  note      = {arXiv:2305.13245}
+}
+
+@inproceedings{xiao2024streamingllm,
+  author    = {Xiao, Guangxuan and Tian, Yuandong and Chen, Beidi and Han, Song and Lewis, Mike},
+  title     = {Efficient Streaming Language Models with Attention Sinks},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2024},
+  note      = {arXiv:2309.17453}
+}
+
+@inproceedings{liu2024kivi,
+  author    = {Liu, Zirui and Yuan, Jiayi and Jin, Hongye and Zhong, Shaochen and Xu, Zhaozhuo and Braverman, Vladimir and Chen, Beidi and Hu, Xia},
+  title     = {{KIVI}: A Tuning-Free Asymmetric 2bit Quantization for {KV} Cache},
+  booktitle = {Proceedings of the 41st International Conference on Machine Learning (ICML)},
+  year      = {2024}
+}
+
+@inproceedings{hooper2024kvquant,
+  author    = {Hooper, Coleman and Kim, Sehoon and Mohammadzadeh, Hiva and Mahoney, Michael W. and Shao, Yakun Sophia and Keutzer, Kurt and Gholami, Amir},
+  title     = {{KVQuant}: Towards 10 Million Context Length {LLM} Inference with {KV} Cache Quantization},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2024}
+}
+
+@inproceedings{zandieh2024qjl,
+  author    = {Zandieh, Amir and Daliri, Majid and Han, Insu},
+  title     = {{QJL}: 1-Bit Quantized {JL} Transform for {KV} Cache Quantization with Zero Overhead},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  volume    = {39},
+  number    = {24},
+  pages     = {25805--25813},
+  year      = {2025},
+  note      = {arXiv:2406.03482}
+}
+
+@inproceedings{zandieh2025turboquant,
+  author    = {Zandieh, Amir and Daliri, Majid and Hadian, Majid and Mirrokni, Vahab},
+  title     = {{TurboQuant}: Online Vector Quantization with Near-Optimal Distortion Rate},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2026},
+  note      = {arXiv:2504.19874}
+}
+
+@article{yoo2026omnikvquant,
+  author  = {Yoo, Suho and Ok, Hyunjong and Choi, Jongmin and Jung, Jihoo and Chung, Joon Son},
+  title   = {{OmniKVQuant}: {KV} Cache Quantization for Omni-{LLMs}},
+  journal = {arXiv preprint arXiv:2609.11582},
+  year    = {2026}
+}
+
+@inproceedings{boss2026octopus,
+  author    = {Boss, Mark and Voleti, Vikram and Donn{\'e}, Simon and Vainer, Shimon},
+  title     = {{OCTOPUS}: Optimized {KV} Cache for Transformers via Octahedral Parametrization Under Optimal Squared Error Quantization},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2026},
+  note      = {arXiv:2605.21226}
+}
+
+% ---------- Data and metrics ----------
+
+@inproceedings{meister2023librispeechpc,
+  author    = {Meister, Aleksandr and Novikov, Matvei and Karpov, Nikolay and Bakhturina, Evelina and Lavrukhin, Vitaly and Ginsburg, Boris},
+  title     = {{LibriSpeech-PC}: Benchmark for Evaluation of Punctuation and Capitalization Capabilities of End-to-End {ASR} Models},
+  booktitle = {IEEE Automatic Speech Recognition and Understanding Workshop (ASRU)},
+  year      = {2023},
+  note      = {arXiv:2310.02943}
+}
+
+@inproceedings{chen2024f5tts,
+  author    = {Chen, Yushen and Niu, Zhikang and Ma, Ziyang and Deng, Keqi and Wang, Chunhui and Zhao, Jian and Yu, Kai and Chen, Xie},
+  title     = {{F5-TTS}: A Fairytaler that Fakes Fluent and Faithful Speech with Flow Matching},
+  booktitle = {Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)},
+  pages     = {6255--6271},
+  year      = {2025},
+  note      = {arXiv:2410.06885}
+}
+
+@inproceedings{radford2023whisper,
+  author    = {Radford, Alec and Kim, Jong Wook and Xu, Tao and Brockman, Greg and McLeavey, Christine and Sutskever, Ilya},
+  title     = {Robust Speech Recognition via Large-Scale Weak Supervision},
+  booktitle = {Proceedings of the 40th International Conference on Machine Learning (ICML)},
+  pages     = {28492--28518},
+  year      = {2023}
+}
+
+@article{chen2022wavlm,
+  author  = {Chen, Sanyuan and Wang, Chengyi and Chen, Zhengyang and Wu, Yu and Liu, Shujie and Chen, Zhuo and Li, Jinyu and Kanda, Naoyuki and Yoshioka, Takuya and Xiao, Xiong and Wu, Jian and Zhou, Long and Ren, Shuo and Qian, Yanmin and Qian, Yao and Zeng, Michael and Yu, Xiangzhan and Wei, Furu},
+  title   = {{WavLM}: Large-Scale Self-Supervised Pre-Training for Full Stack Speech Processing},
+  journal = {IEEE Journal of Selected Topics in Signal Processing},
+  volume  = {16},
+  number  = {6},
+  pages   = {1505--1518},
+  year    = {2022}
+}
+
+% ---------- Classical quantization ----------
+
+@article{lloyd1982,
+  author  = {Lloyd, Stuart P.},
+  title   = {Least Squares Quantization in {PCM}},
+  journal = {IEEE Transactions on Information Theory},
+  volume  = {28},
+  number  = {2},
+  pages   = {129--137},
+  year    = {1982}
+}
+
+@article{max1960,
+  author  = {Max, Joel},
+  title   = {Quantizing for Minimum Distortion},
+  journal = {IRE Transactions on Information Theory},
+  volume  = {6},
+  number  = {1},
+  pages   = {7--12},
+  year    = {1960}
+}
+
+% ---------- Software used ----------
+
+@misc{plachtaa2023vallexrepo,
+  author       = {Songting},
+  title        = {{VALL-E-X}: An open source implementation of {Microsoft}'s {VALL-E X} zero-shot {TTS} model},
+  howpublished = {\url{https://github.com/Plachtaa/VALL-E-X}},
+  year         = {2023}
+}
+
+@misc{tonbi2025turboquantrepo,
+  author       = {{Tonbi Studio}},
+  title        = {turboquant-pytorch: An open-source {PyTorch} implementation of {TurboQuant}},
+  howpublished = {\url{https://github.com/tonbistudio/turboquant-pytorch}},
+  year         = {2026},
+  note         = {Third-party reimplementation; repository created 2026-03-25}
+}
+
+@article{lu2026speechkv,
+  author  = {Lu, Ke-Han and Deng, Keqi and Fan, Ruchao and Zhao, Rui and Li, Jinyu},
+  title   = {Compress the Cache, Not the Speech Embedding: {KV} Compression for Efficient Speech {LLMs}},
+  journal = {arXiv preprint arXiv:2607.06827},
+  year    = {2026}
+}
+
+% ---------- Evidence for omitting the QJL stage (added 2026-12-01; author lists to confirm on arXiv) ----------
+
+@article{dalberto2026turboquantstats,
+  author  = {D'Alberto, Paolo},
+  title   = {Statistical Inference and Quality Measures of {KV} Cache Quantisations Inspired by {TurboQuant}},
+  journal = {arXiv preprint arXiv:2605.08114},
+  year    = {2026}
+}
+
+@article{benbasat2026turboquantnote,
+  author  = {Ben-Basat, Ran and Ben-Itzhak, Yaniv and Mendelson, Gal and Mitzenmacher, Michael and Portnoy, Amit and Vargaftik, Shay},
+  title   = {A Note on {TurboQuant} and the Earlier {DRIVE}/{EDEN} Line of Work},
+  journal = {arXiv preprint arXiv:2604.18555},
+  year    = {2026}
+}

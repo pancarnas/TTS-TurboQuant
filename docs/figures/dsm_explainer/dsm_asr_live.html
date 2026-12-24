@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DSM-ASR live — delayed streams, step by step</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-1: #ffffff;
+    --page: #f9f9f9;
+    --ink: #191919;
+    --sec: #666666;
+    --grid: #e7e7e7;
+    --baseline: #c2c2c2;
+    --pad: #efefef;
+    --audio: #257de0;      /* series 1: audio stream */
+    --audio-soft: #9dc8f7; /* sequential step 200: lookahead tint */
+    --text-tok: #f47230;   /* series 2: text stream */
+    --action: #00b894;     /* series 3 */
+    --border: rgba(11,11,11,0.10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-1: #191919; --page: #0b0b0b;
+      --ink: #efefef; --sec: #9c9c9c;
+      --grid: #303030; --baseline: #474747; --pad: #262626;
+      --audio: #338ced; --audio-soft: #1b64be;
+      --text-tok: #e76624; --action: #00a888;
+      --border: rgba(255,255,255,0.10);
+    }
+  }
+  html, body { margin: 0; padding: 0; }
+  .viz-root {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page); color: var(--ink);
+    min-height: 100vh; padding: 18px 22px 30px;
+    box-sizing: border-box;
+  }
+  h1 { font-size: 19px; margin: 0 0 2px; }
+  .sub { color: var(--sec); font-size: 13px; margin: 0 0 14px; }
+
+  .controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 14px; margin-bottom: 12px;
+    font-size: 13px;
+  }
+  .controls button {
+    font: inherit; font-weight: 600; color: var(--ink);
+    background: var(--surface-1); border: 1px solid var(--baseline);
+    border-radius: 7px; padding: 5px 14px; cursor: pointer;
+  }
+  .controls button.primary { background: var(--audio); border-color: var(--audio); color: #fff; }
+  .controls label { color: var(--sec); display: flex; align-items: center; gap: 7px; }
+  .controls .val { color: var(--ink); font-weight: 600; min-width: 112px; }
+  input[type="range"] { accent-color: var(--audio); }
+
+  .model {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 14px; margin-bottom: 12px;
+    font-size: 13px; line-height: 1.55;
+  }
+  .model b { font-weight: 700; }
+  .model .chip {
+    display: inline-block; border-radius: 5px; padding: 1px 7px;
+    font-weight: 700; font-size: 12px; color: #fff;
+  }
+  .chip.a { background: var(--audio); }
+  .chip.t { background: var(--text-tok); }
+  .chip.p { background: var(--pad); color: var(--sec); }
+
+  .board {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 0 10px; margin-bottom: 12px;
+    overflow-x: auto;
+  }
+  .lane { display: flex; align-items: center; height: 44px; position: relative; }
+  .lane .lab {
+    position: sticky; left: 0; z-index: 3; flex: 0 0 150px;
+    padding: 0 10px 0 14px; font-size: 11.5px; font-weight: 700;
+    color: var(--sec); background: var(--surface-1); line-height: 1.3;
+  }
+  .cells { display: flex; gap: 3px; }
+  .cell {
+    flex: 0 0 34px; width: 34px; height: 34px; border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700; color: #fff;
+    background: var(--pad); box-sizing: border-box;
+    transition: background .12s, opacity .12s, box-shadow .12s;
+  }
+  .cell.ghost { opacity: 0.22; background: transparent; border: 1px dashed var(--grid); }
+  .cell.audio { background: var(--audio); }
+  .cell.silence { background: var(--audio-soft); }
+  .cell.look { box-shadow: inset 0 0 0 2px var(--ink); }
+  .cell.word { background: var(--text-tok); font-size: 11px; }
+  .cell.pad, .cell.init { background: var(--pad); color: var(--sec); font-weight: 500; }
+  .cell.now { box-shadow: 0 0 0 2.5px var(--ink); }
+  .bracket-lane { height: 34px; position: relative; }
+  .bracket {
+    position: absolute; top: 5px; height: 16px; box-sizing: border-box;
+    border: 2px solid var(--ink); border-bottom: none; border-radius: 6px 6px 0 0;
+  }
+  .bracket .blab {
+    position: absolute; left: 50%; transform: translateX(-50%); top: -4px;
+    background: var(--surface-1); padding: 0 7px; font-size: 11px;
+    font-weight: 700; color: var(--ink); white-space: nowrap;
+  }
+  .ruler { position: relative; height: 18px; color: var(--sec); font-size: 9.5px; flex: 0 0 auto; }
+  .ruler .tick { position: absolute; top: 0; height: 100%; border-left: 1px solid var(--baseline); padding-left: 3px; }
+
+  .transcript {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 14px; font-size: 13px; min-height: 40px;
+  }
+  .transcript .w { font-weight: 700; color: var(--text-tok); }
+  .transcript .tm { color: var(--sec); font-size: 11.5px; }
+  .notes { color: var(--sec); font-size: 12px; line-height: 1.6; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <h1>DSM-ASR live — how the delayed text stream works</h1>
+  <p class="sub">arXiv 2509.08753 (Kyutai). One decoder-only Transformer, one 12.5 Hz grid
+    (80 ms per step). Audio tokens stream in; at every step the model emits the text token
+    for the grid position <b>&tau; steps in the past</b> — so each word is written with &tau; of
+    future audio already heard. Drag &tau; while it runs: one delay-conditioned model serves any
+    &tau; in 0.25–4 s.</p>
+
+  <div class="controls">
+    <button id="play" class="primary">▶ Play</button>
+    <button id="step">Step +1</button>
+    <button id="reset">Reset</button>
+    <label>delay &tau;
+      <input id="tau" type="range" min="0.25" max="4" step="0.05" value="2.0">
+      <span class="val" id="tauVal"></span>
+    </label>
+    <label>speed
+      <input id="speed" type="range" min="40" max="600" step="20" value="220">
+      <span class="val" id="speedVal"></span>
+    </label>
+  </div>
+
+  <div class="model" id="model"></div>
+
+  <div class="board" id="board">
+    <div class="lane">
+      <div class="lab">audio tokens (input)<br>Mimi, 80 ms each</div>
+      <div class="cells" id="audioRow"></div>
+    </div>
+    <div class="lane bracket-lane">
+      <div class="lab"></div>
+      <div style="position:relative; flex:1;" id="bracketHost"></div>
+    </div>
+    <div class="lane">
+      <div class="lab">text tokens (output,<br>delayed by &tau;)</div>
+      <div class="cells" id="textRow"></div>
+    </div>
+    <div class="lane" style="height:20px;">
+      <div class="lab"></div>
+      <div class="ruler" id="ruler"></div>
+    </div>
+  </div>
+
+  <div class="transcript" id="transcript"></div>
+
+  <div class="notes">
+    Reading the board: <b>blue</b> = heard audio frame (light blue = silence after the speech ends),
+    <b>outlined blue</b> = the &tau; lookahead window between a word being spoken and being written,
+    <b>orange</b> = emitted word token, gray = PAD (&ldquo;no word starts here&rdquo;),
+    &empty; = initial padding while the first &tau; of audio accumulates.
+    Simplifications vs the real model: each word is one cell (really a WORD marker + sub-word tokens),
+    and the real model samples text with a 2.6B decoder and KV cache while audio is teacher-forced.
+    Word timestamps come free: emitted position &minus; &tau;, at 80 ms precision.
+  </div>
+</div>
+
+<script>
+"use strict";
+const FR = 12.5, STEP_MS = 80;
+// simulated utterance: word -> onset in seconds (grid index = floor(s * 12.5))
+const WORDS = [
+  { w: "the", s: 0.24 }, { w: "cat", s: 0.56 }, { w: "sat", s: 1.04 },
+  { w: "on",  s: 1.52 }, { w: "the", s: 1.76 }, { w: "mat", s: 2.16 },
+];
+const SPEECH_STEPS = 33;              // ~2.64 s of speech, then silence
+const MAX_TAU_STEPS = Math.round(4 * FR);
+const NCELLS = SPEECH_STEPS + MAX_TAU_STEPS + 3;
+const wordAt = {};                     // grid index -> word
+WORDS.forEach(x => { wordAt[Math.floor(x.s * FR)] = x; });
+
+let t = 0, playing = false, timer = null;
+let tauSec = 2.0, tauSteps = Math.round(tauSec * FR);
+
+const $ = id => document.getElementById(id);
+const audioRow = $("audioRow"), textRow = $("textRow");
+const aCells = [], tCells = [];
+for (let c = 0; c < NCELLS; c++) {
+  const a = document.createElement("div"); a.className = "cell ghost";
+  audioRow.appendChild(a); aCells.push(a);
+  const x = document.createElement("div"); x.className = "cell ghost";
+  textRow.appendChild(x); tCells.push(x);
+}
+$("ruler").style.width = NCELLS * 37 + "px";   // one tick per 0.5 s, at exact time
+for (let sec = 0; sec * FR < NCELLS; sec += 0.5) {
+  const k = document.createElement("div"); k.className = "tick";
+  k.style.left = sec * FR * 37 + "px";
+  k.textContent = sec.toFixed(1) + "s";
+  $("ruler").appendChild(k);
+}
+
+function endStep() { return SPEECH_STEPS + tauSteps; }
+
+function render() {
+  tauSteps = Math.round(tauSec * FR);
+  $("tauVal").textContent = tauSec.toFixed(2) + " s = " + tauSteps + " steps";
+  $("speedVal").textContent = $("speed").value + " ms/step";
+
+  const lo = t - tauSteps;            // grid position being written right now
+  for (let c = 0; c < NCELLS; c++) {
+    const a = aCells[c], x = tCells[c];
+    // audio lane
+    if (c <= t && c < SPEECH_STEPS) a.className = "cell audio";
+    else if (c <= t) a.className = "cell silence";
+    else a.className = "cell ghost";
+    a.textContent = c <= t ? "∿" : "";
+    if (c <= t && c > lo && c <= t) a.classList.add("look");
+    if (c === t && t <= endStep()) a.classList.add("now");
+    // text lane: column c holds the token emitted at step c = grid pos c - tau
+    if (c <= t && c <= endStep()) {
+      const g = c - tauSteps;
+      if (g < 0) { x.className = "cell init"; x.textContent = "∅"; }
+      else if (wordAt[g]) { x.className = "cell word"; x.textContent = wordAt[g].w; }
+      else { x.className = "cell pad"; x.textContent = "PAD"; }
+      if (c === t) x.classList.add("now");
+    } else { x.className = "cell ghost"; x.textContent = ""; }
+  }
+
+  // tau bracket from column lo..t over the audio lane
+  const host = $("bracketHost"); host.innerHTML = "";
+  if (t <= endStep()) {
+    const cw = 37;                    // 34px cell + 3px gap
+    const left = Math.max(lo, 0) * cw, right = (t + 1) * cw - 3;
+    const b = document.createElement("div"); b.className = "bracket";
+    b.style.left = left + "px"; b.style.width = Math.max(right - left, 20) + "px";
+    b.style.transform = "rotate(180deg)";
+    const l = document.createElement("div"); l.className = "blab";
+    l.style.transform = "translateX(-50%) rotate(180deg)";
+    l.textContent = "τ = " + tauSec.toFixed(2) + " s";
+    b.appendChild(l); host.appendChild(b);
+  }
+
+  // model panel
+  const m = $("model");
+  if (t > endStep()) {
+    m.innerHTML = "<b>Done.</b> Audio ended at " + (SPEECH_STEPS * STEP_MS / 1000).toFixed(2) +
+      " s; the model kept stepping for &tau; more to flush the last words. " +
+      "Total text latency per word &asymp; &tau;. Press Reset (or drag &tau;) to run again.";
+  } else {
+    const g = t - tauSteps;
+    const inChip = t < SPEECH_STEPS
+      ? '<span class="chip a">∿ audio frame a<sub>' + t + "</sub></span>"
+      : '<span class="chip a" style="background:var(--audio-soft)">∿ silence</span>';
+    let outChip, why;
+    if (g < 0) {
+      outChip = '<span class="chip p">∅ init pad</span>';
+      why = "still inside the initial delay — the model is just listening (" +
+        (tauSteps - t) + " steps until the first text position is due)";
+    } else if (wordAt[g]) {
+      outChip = '<span class="chip t">' + wordAt[g].w + "</span>";
+      why = "a word started at grid position " + g + " (" + wordAt[g].s.toFixed(2) +
+        " s); it is written now, " + tauSec.toFixed(2) + " s later, after hearing " +
+        tauSec.toFixed(2) + " s of audio beyond it";
+    } else {
+      outChip = '<span class="chip p">PAD</span>';
+      why = "no word starts at grid position " + g + " — PAD keeps the text stream on the 12.5 Hz grid";
+    }
+    m.innerHTML =
+      "<b>step t = " + t + "</b> &nbsp;(audio clock " + (t * STEP_MS / 1000).toFixed(2) + " s)" +
+      " &nbsp;&middot;&nbsp; in: " + inChip +
+      " &nbsp;&rarr;&nbsp; one decoder step (KV-cached) &nbsp;&rarr;&nbsp; out: " + outChip +
+      " <span style='color:var(--sec)'>= token for grid position t &minus; &tau; = " + g + "</span>" +
+      "<br><span style='color:var(--sec)'>" + why + "</span>";
+  }
+
+  // transcript (stateless rebuild)
+  let tr = "<b>transcript so far:</b> ";
+  let any = false;
+  for (const x of WORDS) {
+    const emitStep = Math.floor(x.s * FR) + tauSteps;
+    if (emitStep <= t) {
+      any = true;
+      tr += '<span class="w">' + x.w + "</span> <span class='tm'>(spoken " +
+        x.s.toFixed(2) + " s → written " + (emitStep * STEP_MS / 1000).toFixed(2) + " s)</span>&nbsp; ";
+    }
+  }
+  $("transcript").innerHTML = any ? tr : "<b>transcript so far:</b> <span class='tm'>— (waiting for the first word to clear the delay)</span>";
+
+  // keep the frontier visible
+  const board = $("board");
+  const frontier = 150 + (t + 1) * 37;
+  if (frontier > board.scrollLeft + board.clientWidth - 120)
+    board.scrollLeft = frontier - board.clientWidth + 120;
+  if (t === 0) board.scrollLeft = 0;
+
+  $("play").textContent = playing ? "⏸ Pause" : "▶ Play";
+}
+
+function tick() {
+  if (t >= endStep() + 1) { setPlaying(false); return; }
+  t += 1; render();
+}
+function setPlaying(p) {
+  playing = p;
+  if (timer) { clearInterval(timer); timer = null; }
+  if (p) timer = setInterval(tick, +$("speed").value);
+  render();
+}
+$("play").onclick = () => setPlaying(!playing);
+$("step").onclick = () => { setPlaying(false); tick(); };
+$("reset").onclick = () => { setPlaying(false); t = 0; render(); };
+$("tau").oninput = e => { tauSec = +e.target.value; render(); };
+$("speed").oninput = () => { if (playing) setPlaying(true); else render(); };
+render();
+</script>
+</body>
+</html>

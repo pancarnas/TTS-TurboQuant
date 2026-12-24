@@ -71,7 +71,10 @@ def _draw(ax, piv, ks, vs, cmap, vmin, vmax, span, title):
     for i in range(len(ks)):
         for j in range(len(vs)):
             if not np.isnan(grid[i, j]):
-                dark = (grid[i, j] - vmin) / span > 0.6
+                # pick text color from the actual cell luminance so it stays
+                # readable with reversed colormaps too
+                r, g, b, _ = cmap((grid[i, j] - vmin) / span)
+                dark = 0.299 * r + 0.587 * g + 0.114 * b < 0.5
                 ax.text(j, i, f"{grid[i, j]:.3f}", ha="center", va="center",
                         fontsize=8, color="white" if dark else "black")
     ax.set_xticks(np.arange(-0.5, len(vs), 1), minor=True)
@@ -89,6 +92,9 @@ def main() -> None:
     ap.add_argument("--by-rw", action="store_true",
                     help="add rw as a dimension: rows=pl, columns=rw (each cell "
                     "a K×V heatmap). Default: average over rw.")
+    ap.add_argument("--rw", type=int, default=None,
+                    help="restrict to one residual window (single panel, no rw "
+                    "in labels) instead of averaging over rw. Ignored with --by-rw.")
     ap.add_argument("--exclude-groups", default="ellav_hard",
                     help="comma list of datasets to drop (default ellav_hard, "
                     "whose ~0.5 fp16 CER inflates the means). Empty to keep all.")
@@ -97,7 +103,9 @@ def main() -> None:
 
     excl = [g.strip() for g in args.exclude_groups.split(",") if g.strip()]
     srcs = [spec.split("=", 1) for spec in args.scores]  # [(label, path), ...]
-    cmap = plt.get_cmap("Blues")
+    # dark = worse everywhere: plain Blues for error metrics, reversed for
+    # higher-is-better ones (spk_sim).
+    cmap = plt.get_cmap("Blues" if args.metric in _ERROR else "Blues_r")
     label = _LABELS[args.metric]
 
     # rw columns (only when --by-rw); union across files (post-exclude).
@@ -115,7 +123,7 @@ def main() -> None:
     cells = {}          # (row_i, col_j) -> pivot
     fp16 = {}           # label -> fp16 mean
     for ri, (lab, path) in enumerate(srcs):
-        cols = rws if args.by_rw else [None]
+        cols = rws if args.by_rw else [args.rw]
         for cj, rw in enumerate(cols):
             piv, f = _grid(path, args.metric, rw, exclude=excl)
             cells[(ri, cj)] = piv
@@ -140,9 +148,13 @@ def main() -> None:
                   vmin, vmax, span, title)
 
     # fp16 is pl-independent (no quantization), so report a single value.
+    # spk_sim is measured VS the fp16 output, so fp16 itself has no value (NaN).
     fp16_val = sum(fp16.values()) / len(fp16)
-    fig.suptitle(f"{label}   (fp16 {label} {fp16_val:.3f})",
-                 fontsize=14, fontweight="bold")
+    if np.isnan(fp16_val):
+        fig.suptitle(f"{label}   (vs fp16 output)", fontsize=14, fontweight="bold")
+    else:
+        fig.suptitle(f"{label}   (fp16 {label} {fp16_val:.3f})",
+                     fontsize=14, fontweight="bold")
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     fig.savefig(args.out, dpi=150, bbox_inches="tight")
     plt.close(fig)

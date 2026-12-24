@@ -14,7 +14,6 @@ references each, 140 clips per study).
 - `ref_clip_id`: the reference clip a stimulus was compared with.
 - `orig_cer`, `orig_wer`: ASR error of the source clip.
 
-The Qwen study was built with `tools/prepare_mos_study.py` on the branch
-`exp/keyfix-group-prerope`; the command is in `docs/keyfix_experiment.md` there,
-under "Qwen MOS study build". Where that text and this manifest differ on the
+The Qwen study was built with `tools/prepare_mos_study.py`; the command is in
+`docs/keyfix_experiment.md` under "Qwen MOS study build". Where that text and this manifest differ on the
 selected speakers, the manifest is correct.
